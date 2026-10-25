@@ -1,10 +1,16 @@
 package com.nikhil.sentinelx.desktop.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,13 +24,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -61,6 +70,134 @@ val LocalPanelScope = compositionLocalOf<PanelScope?> { null }
 
 private val moveCursor = PointerIcon(Cursor(Cursor.MOVE_CURSOR))
 private val resizeCursor = PointerIcon(Cursor(Cursor.SE_RESIZE_CURSOR))
+
+private val EditorShape = RoundedCornerShape(20.dp)
+
+// ── Obsidian Court dialog kit ────────────────────────────────────────────────
+//
+// Every dialog and floating editor in the app is built from these few pieces, so a
+// theme change later touches one place: black glass at the tile angle, a gold
+// hairline, Cinzel titles in inscription gold, Cinzel actions.
+
+/** Black glass — the same 160° tile glass the Overview tiles use. */
+internal val CourtGlass: Brush = Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom))
+
+/** Black glass with a gold hairline, for dialog surfaces. */
+internal fun Modifier.courtGlass(shape: Shape = EditorShape, lit: Boolean = true): Modifier =
+    this
+        .background(CourtGlass, shape)
+        .border(1.dp, GoldTarnished.copy(if (lit) 0.30f else 0.12f), shape)
+
+/**
+ * A dialog title: Cinzel, inscription gold. [tone] replaces the gold only where the
+ * colour carries meaning (a destructive or warning confirmation).
+ */
+@Composable
+internal fun CourtDialogTitle(text: String, tone: Color? = null, fontSize: TextUnit = 15.sp) {
+    Text(
+        text,
+        style = if (tone == null) TextStyle(brush = GoldInscription) else TextStyle(color = tone),
+        fontSize = fontSize,
+        fontWeight = FontWeight.ExtraBold,
+        fontFamily = CinzelFamily,
+        letterSpacing = 2.5.sp
+    )
+}
+
+/** A quiet text action — CANCEL, CLOSE, DENY. Brightens under the pointer. */
+@Composable
+internal fun CourtTextAction(
+    label: String,
+    color: Color = TextSubtle,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val wash by animateColorAsState(
+        if (hovered && enabled) color.copy(0.10f) else Color.Transparent, tween(140), label = "actionWash"
+    )
+    Text(
+        label,
+        color = if (enabled) color else TextMuted,
+        fontSize = 12.sp,
+        fontFamily = CinzelFamily,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.5.sp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(wash)
+            .hoverable(interaction, enabled)
+            .clickable(enabled = enabled, interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
+    )
+}
+
+/**
+ * The commit button. Inscription gold with a dark Cinzel label by default; [tone]
+ * gives a solid semantic fill instead (red for delete, amber for restore).
+ */
+@Composable
+internal fun CourtPrimaryButton(
+    label: String,
+    enabled: Boolean = true,
+    tone: Color? = null,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        Modifier
+            .clip(shape)
+            .background(
+                when {
+                    !enabled -> CourtGlass
+                    tone != null -> Brush.verticalGradient(listOf(tone, tone.copy(0.82f)))
+                    else -> GoldInscription
+                }
+            )
+            .border(
+                1.dp,
+                when {
+                    !enabled -> GoldTarnished.copy(0.14f)
+                    tone != null -> tone.copy(0.6f)
+                    else -> MoltenGold.copy(0.45f)
+                },
+                shape
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            color = if (enabled) BackgroundVoid else TextMuted,
+            fontSize = 12.sp,
+            fontFamily = CinzelFamily,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 2.sp
+        )
+    }
+}
+
+/** Field colours shared by every inline text field in a dialog or editor. */
+@Composable
+internal fun courtFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = GoldTarnished.copy(0.7f),
+    unfocusedBorderColor = GoldTarnished.copy(0.18f),
+    focusedTextColor = TextParchment,
+    unfocusedTextColor = TextParchment,
+    cursorColor = MoltenGold,
+    focusedContainerColor = ObsidianGlassTop,
+    unfocusedContainerColor = ObsidianGlassBottom,
+    focusedLabelColor = GoldTarnished,
+    unfocusedLabelColor = TextSubtle,
+    disabledTextColor = TextMuted,
+    disabledBorderColor = GoldTarnished.copy(0.08f),
+    disabledContainerColor = ObsidianGlassBottom.copy(0.5f)
+)
+
+/** Text style for values typed into a field: Cormorant SemiBold. */
+internal val CourtFieldText = TextStyle(fontFamily = CormorantFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
 
 /**
  * Shared editor chrome, so every add/edit form looks and behaves the same.
@@ -128,13 +265,15 @@ private fun EditorSurface(
                 .width(panel?.width?.let { with(density) { it.toDp() } } ?: width.dp)
                 // Panels overlap each other and the pane behind them; without a shadow the
                 // stack reads as one flat collage rather than as separate sheets.
-                .then(if (panel != null) Modifier.shadow(30.dp, RoundedCornerShape(20.dp)) else Modifier)
-                .clip(RoundedCornerShape(20.dp))
-                .background(BackgroundDeep)
-                .border(
-                    1.dp,
-                    if (lit) GoldDark.copy(0.35f) else GoldDark.copy(0.14f),
-                    RoundedCornerShape(20.dp)
+                .then(if (panel != null) Modifier.shadow(30.dp, EditorShape) else Modifier)
+                .clip(EditorShape)
+                .background(CourtGlass)
+                // The panel with focus wears the molten edge — only ever one, so the
+                // sweep says "you are typing here" instead of decorating the stack.
+                // The rest keep a quiet hairline.
+                .then(
+                    if (lit) Modifier.moltenEdge(20.dp, rest = GoldTarnished.copy(0.28f))
+                    else Modifier.border(1.dp, GoldTarnished.copy(0.10f), EditorShape)
                 )
         ) {
             // ── Title bar — the drag handle ──────────────────────────────────────
@@ -157,27 +296,38 @@ private fun EditorSurface(
             ) {
                 Text(
                     title.uppercase(),
-                    color = if (lit) GoldTarnished else GoldDark,
+                    style = if (lit) TextStyle(brush = GoldInscription) else TextStyle(color = GoldDark),
                     fontSize = 17.sp,
-                    fontWeight = FontWeight.Black,
+                    fontWeight = FontWeight.ExtraBold,
                     fontFamily = CinzelFamily,
-                    letterSpacing = 2.sp
+                    letterSpacing = 2.5.sp
                 )
                 if (panel != null) {
                     Spacer(Modifier.weight(1f))
+                    val closeHover = remember { MutableInteractionSource() }
+                    val hovered by closeHover.collectIsHoveredAsState()
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(8.dp))
+                            .background(if (hovered) GoldTarnished.copy(0.10f) else Color.Transparent)
+                            .hoverable(closeHover)
                             .clickable { onCancel() }
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Text("✕", color = TextMuted, fontSize = 13.sp)
+                        Text("✕", color = if (hovered) GoldIce else TextMuted, fontSize = 13.sp)
                     }
                 }
             }
 
             if (panel != null) {
-                HorizontalDivider(color = GoldDark.copy(0.15f))
+                // Fades at both ends, like the pane headers' rule.
+                Box(
+                    Modifier.fillMaxWidth().height(1.dp).background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, GoldTarnished.copy(0.24f), Color.Transparent)
+                        )
+                    )
+                )
                 Spacer(Modifier.height(16.dp))
             }
 
@@ -200,37 +350,16 @@ private fun EditorSurface(
             )
 
             Row(
-                Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 24.dp),
+                Modifier.fillMaxWidth().padding(start = 22.dp, end = 26.dp, top = 22.dp, bottom = 24.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text("DELETE", color = ExpenseRed, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
+                    CourtTextAction("DELETE", ExpenseRed, onClick = onDelete)
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onCancel) {
-                    Text("CANCEL", color = TextMuted, fontSize = 11.sp)
-                }
+                CourtTextAction("CANCEL", TextSubtle, onClick = onCancel)
                 Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (canSave) Brush.linearGradient(listOf(GoldBright, GoldTarnished))
-                            else Brush.linearGradient(listOf(SurfaceGem, SurfaceStone))
-                        )
-                        .clickable(enabled = canSave) { onSave() }
-                        .padding(horizontal = 22.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        "SAVE",
-                        color = if (canSave) BackgroundVoid else TextMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp
-                    )
-                }
+                CourtPrimaryButton("SAVE", enabled = canSave, onClick = onSave)
             }
         }
 
@@ -254,7 +383,7 @@ private fun EditorSurface(
             ) {
                 Canvas(Modifier.fillMaxSize()) {
                     // Three stacked ticks, the usual corner-grip idiom.
-                    val tint = GoldDark.copy(0.55f)
+                    val tint = GoldTarnished.copy(0.4f)
                     repeat(3) { i ->
                         val inset = 3.dp.toPx() + i * 4.dp.toPx()
                         drawLine(
@@ -287,9 +416,10 @@ fun EditorField(
         Text(
             label.uppercase(),
             color = accent,
-            fontSize = 8.sp,
-            letterSpacing = 1.5.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            fontFamily = CinzelFamily,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 2.sp,
             modifier = Modifier.padding(start = 2.dp, bottom = 5.dp)
         )
         OutlinedTextField(
@@ -300,58 +430,46 @@ fun EditorField(
             singleLine = singleLine,
             minLines = minLines,
             shape = RoundedCornerShape(11.dp),
-            placeholder = { Text(placeholder, color = TextMuted, fontSize = 12.sp) },
+            placeholder = { Text(placeholder, color = TextMuted, fontSize = 14.sp) },
             trailingIcon = trailing,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = CyanGlow.copy(0.6f),
-                unfocusedBorderColor = GoldDark.copy(0.25f),
-                focusedTextColor = TextParchment,
-                unfocusedTextColor = TextParchment,
-                cursorColor = CyanGlow,
-                focusedContainerColor = SurfaceGem,
-                unfocusedContainerColor = SurfaceStone,
-                disabledTextColor = TextMuted,
-                disabledBorderColor = GoldDark.copy(0.12f),
-                disabledContainerColor = SurfaceStone.copy(0.5f)
-            )
+            // Secrets stay monospace: in a serif, l/1/I and O/0 are a guess.
+            textStyle = if (holdsSecret(label)) SecretFieldText else CourtFieldText,
+            colors = courtFieldColors()
         )
     }
+}
+
+private val SecretFieldText = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+
+private fun holdsSecret(label: String): Boolean {
+    val l = label.lowercase()
+    return "password" in l || "cvv" in l || "pin" in l.split(' ', '/') || "card number" in l || "otp" in l.split(' ', '/')
 }
 
 /** Confirms an irreversible delete. Named so the user sees what they are destroying. */
 @Composable
 fun ConfirmDelete(itemName: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = BackgroundDeep,
-        shape = RoundedCornerShape(18.dp),
-        title = {
-            Text(
-                "DELETE?",
-                color = ExpenseRed,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.sp
-            )
-        },
+        modifier = Modifier.courtGlass(shape),
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        shape = shape,
+        title = { CourtDialogTitle("DELETE?", tone = ExpenseRed) },
         text = {
             Text(
                 "\"$itemName\" will be removed from the vault. This cannot be undone.",
                 color = TextSubtle,
-                fontSize = 13.sp,
-                lineHeight = 19.sp
+                fontSize = 14.sp,
+                lineHeight = 20.sp
             )
         },
         confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed),
-                shape = RoundedCornerShape(9.dp)
-            ) { Text("DELETE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+            CourtPrimaryButton("DELETE", tone = ExpenseRed, onClick = onConfirm)
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("CANCEL", color = TextMuted, fontSize = 12.sp) }
+            CourtTextAction("CANCEL", TextSubtle, onClick = onDismiss)
         }
     )
 }
@@ -359,15 +477,17 @@ fun ConfirmDelete(itemName: String, onConfirm: () -> Unit, onDismiss: () -> Unit
 /** Floating add button, bottom-right of a pane. */
 @Composable
 fun AddButton(onClick: () -> Unit, label: String = "+") {
+    val shape = RoundedCornerShape(15.dp)
     Box(
         Modifier
+            .hoverTilt(8f)
             .size(50.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(Brush.linearGradient(listOf(GoldBright, GoldTarnished)))
-            .border(1.dp, GoldIce.copy(0.3f), RoundedCornerShape(15.dp))
+            .clip(shape)
+            .background(GoldInscription)
+            .border(1.dp, MoltenGold.copy(0.45f), shape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = BackgroundVoid, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Text(label, color = BackgroundVoid, fontSize = 22.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.ExtraBold)
     }
 }

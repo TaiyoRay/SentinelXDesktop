@@ -1,5 +1,9 @@
 package com.nikhil.sentinelx.desktop.ui.components
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -167,6 +171,9 @@ fun CommandPalette(
     LaunchedEffect(query) { cursor = 0 }
     LaunchedEffect(cursor) { if (results.isNotEmpty()) listState.animateScrollToItem(cursor) }
     LaunchedEffect(Unit) { focus.requestWhenReady() }
+    // Pops in: a quick blur-to-sharp scale, like the concept's palette.
+    val appear = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f)) }
 
     fun choose(entry: PaletteEntry?) {
         entry ?: return
@@ -188,9 +195,16 @@ fun CommandPalette(
                 Modifier
                     .padding(top = 110.dp)
                     .width(640.dp)
+                    .graphicsLayer {
+                        val a = appear.value
+                        alpha = a.coerceIn(0f, 1f)
+                        scaleX = 0.96f + 0.04f * a; scaleY = 0.96f + 0.04f * a
+                        translationY = (1f - a) * -10.dp.toPx()
+                    }
+                    .blur(((1f - appear.value.coerceIn(0f, 1f)) * 6f).dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(BackgroundDeep)
-                    .border(1.dp, GoldDark.copy(0.4f), RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom)))
+                    .moltenEdge(16.dp, rest = GoldTarnished.copy(0.3f))
                     // Swallow clicks so tapping the panel doesn't dismiss it.
                     .clickable(enabled = false) {}
             ) {
@@ -212,25 +226,26 @@ fun CommandPalette(
                                 else -> false
                             }
                         },
-                    placeholder = { Text("Search everything…", color = TextMuted, fontSize = 15.sp) },
+                    leadingIcon = { Text("⌕", color = GoldTarnished, fontSize = 18.sp) },
+                    placeholder = { Text("Search the vault…", color = TextMuted, fontSize = 17.sp) },
                     singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = CormorantFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent,
                         focusedTextColor = TextParchment,
                         unfocusedTextColor = TextParchment,
-                        cursorColor = CyanGlow,
+                        cursorColor = MoltenGold,
                         focusedContainerColor = Color.Transparent,
                         unfocusedContainerColor = Color.Transparent
                     )
                 )
 
-                HorizontalDivider(color = GoldDark.copy(0.2f))
+                HorizontalDivider(color = GoldTarnished.copy(0.15f))
 
                 if (results.isEmpty()) {
                     Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
-                        Text("No matches", color = TextMuted, fontSize = 13.sp)
+                        Text("No matches", color = TextSubtle, fontSize = 15.sp)
                     }
                 } else {
                     LazyColumn(state = listState, modifier = Modifier.heightIn(max = 380.dp)) {
@@ -240,11 +255,11 @@ fun CommandPalette(
                     }
                 }
 
-                HorizontalDivider(color = GoldDark.copy(0.2f))
+                HorizontalDivider(color = GoldTarnished.copy(0.15f))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Text("↑↓ navigate · ⏎ open & copy · esc close", color = TextMuted, fontSize = 9.sp)
+                    Text("↑↓ navigate · ⏎ open & copy · esc close", color = TextSubtle, fontSize = 12.sp)
                     Spacer(Modifier.weight(1f))
-                    Text("${results.size} results", color = TextMuted, fontSize = 9.sp)
+                    Text("${results.size} RESULTS", color = TextSubtle, fontSize = 10.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
                 }
             }
         }
@@ -255,7 +270,11 @@ fun CommandPalette(
 private fun PaletteRow(entry: PaletteEntry, active: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
-            .background(if (active) GoldDim.copy(0.35f) else Color.Transparent)
+            .background(if (active) GoldDim.copy(0.38f) else Color.Transparent)
+            .drawBehind {
+                // The active row carries the molten rail, as the sidebar does.
+                if (active) drawRect(Brush.verticalGradient(listOf(MoltenGold, GoldDark)), size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height))
+            }
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -265,12 +284,13 @@ private fun PaletteRow(entry: PaletteEntry, active: Boolean, onClick: () -> Unit
             Text(
                 entry.title,
                 color = if (active) GoldIce else TextParchment,
-                fontSize = 13.sp,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 14.sp,
+                fontFamily = CinzelFamily,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 1
             )
-            Text(entry.subtitle, color = TextMuted, fontSize = 10.sp, maxLines = 1)
+            Text(entry.subtitle, color = TextSubtle, fontSize = 13.sp, maxLines = 1)
         }
-        Text(entry.section.label.uppercase(), color = TextMuted, fontSize = 8.sp, letterSpacing = 1.sp)
+        Text(entry.section.label.uppercase(), color = if (active) GoldTarnished else TextMuted, fontSize = 9.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
     }
 }

@@ -37,6 +37,11 @@ import com.nikhil.sentinelx.desktop.core.format.HANDOFF_APP_NAME
 import com.nikhil.sentinelx.desktop.core.format.SxvArchive
 import com.nikhil.sentinelx.desktop.core.format.slipFilenames
 import com.nikhil.sentinelx.desktop.core.format.folderKey
+import com.nikhil.sentinelx.desktop.core.format.isOverdue
+import com.nikhil.sentinelx.desktop.core.format.isPaid
+import com.nikhil.sentinelx.desktop.core.format.todayBusinessDate
+import com.nikhil.sentinelx.desktop.ui.panes.formatMoney
+import com.nikhil.sentinelx.desktop.ui.components.rowSurface
 import com.nikhil.sentinelx.desktop.core.audit.ExpiryScan
 import com.nikhil.sentinelx.desktop.core.audit.PasswordAudit
 import com.nikhil.sentinelx.desktop.ui.components.*
@@ -137,7 +142,7 @@ private fun Sidebar(state: AppState) {
         Modifier
             .width(212.dp)
             .fillMaxHeight()
-            .background(Brush.verticalGradient(listOf(BackgroundVoid, Color(0xFF0A0A10), BackgroundVoid)))
+            .background(Brush.verticalGradient(listOf(ObsidianInk, ObsidianVoid, ObsidianInk)))
             .drawBehind {
                 // Hairline on the trailing edge only. A full border boxes the
                 // sidebar in and makes the window feel like two documents.
@@ -155,18 +160,18 @@ private fun Sidebar(state: AppState) {
             Modifier.padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("ᚠ", color = GoldTarnished, fontSize = 22.sp)
+            Text("ᚠ", color = MoltenGold, fontSize = 22.sp)
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(
                     "SENTINEL X",
-                    color = GoldTarnished,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Black,
+                    style = androidx.compose.ui.text.TextStyle(brush = GoldInscription),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
                     fontFamily = CinzelFamily,
                     letterSpacing = 2.sp
                 )
-                Text("DESKTOP", color = TextMuted, fontSize = 8.sp, letterSpacing = 3.sp)
+                Text("THE VAULT", color = TextSubtle, fontSize = 9.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
             }
         }
 
@@ -219,29 +224,36 @@ private fun SidebarItem(section: Section, selected: Boolean, count: Int?, onClic
             .padding(start = 9.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Accent bar marks the active section without relying on fill alone,
-        // which is easy to miss at a glance across a tall sidebar.
+        // The molten rail marks the active section without relying on fill alone,
+        // which is easy to miss at a glance across a tall sidebar. It glows.
         Box(
-            Modifier.width(3.dp).height(if (selected) 18.dp else 0.dp)
+            Modifier.width(3.dp).height(if (selected) 22.dp else 0.dp)
+                .drawBehind {
+                    if (size.height > 0f) drawRoundRect(MoltenGold.copy(alpha = 0.22f), topLeft = Offset(-3f, -3f),
+                        size = androidx.compose.ui.geometry.Size(size.width + 6f, size.height + 6f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f))
+                }
                 .clip(RoundedCornerShape(2.dp))
-                .background(Brush.verticalGradient(listOf(GoldBright, GoldTarnished)))
+                .background(Brush.verticalGradient(listOf(MoltenGold, GoldDark)))
         )
         Spacer(Modifier.width(if (selected) 7.dp else 10.dp))
         Text(
             section.glyph,
-            color = if (selected) GoldBright else TextMuted,
+            color = if (selected) MoltenGold else TextMuted,
             fontSize = 14.sp,
-            modifier = Modifier.width(22.dp)
+            modifier = Modifier.width(24.dp)
         )
         Text(
             section.label,
             color = if (selected) GoldIce else TextSubtle,
             fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+            fontFamily = CinzelFamily,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+            letterSpacing = 0.5.sp
         )
         Spacer(Modifier.weight(1f))
         if (count != null && count > 0) {
-            Text("$count", color = TextMuted, fontSize = 11.sp)
+            Text("$count", color = if (selected) GoldTarnished else TextMuted, fontSize = 11.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -268,10 +280,10 @@ private fun SidebarTextButton(label: String, onClick: () -> Unit) {
     Text(
         label,
         color = TextSubtle,
-        fontSize = 11.sp,
-        letterSpacing = 1.sp,
+        fontSize = 13.sp,
         modifier = Modifier
             .fillMaxWidth()
+            .rowSurface(false)
             .clickable { onClick() }
             .padding(horizontal = 24.dp, vertical = 9.dp)
     )
@@ -291,30 +303,37 @@ private fun OverviewPane(state: AppState) {
     ) {
         Text(
             "OVERVIEW",
-            color = GoldTarnished,
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Black,
+            style = androidx.compose.ui.text.TextStyle(brush = GoldInscription),
+            fontSize = 32.sp,
+            fontWeight = FontWeight.ExtraBold,
             fontFamily = CinzelFamily,
-            letterSpacing = 3.sp
+            letterSpacing = 4.sp
         )
-        Text("VAULT CONTENTS", color = TextMuted, fontSize = 9.sp, letterSpacing = 3.sp)
+        Text("EVERY RECORD LOCAL · NEVER ON A NETWORK", color = TextSubtle, fontSize = 10.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
 
         Spacer(Modifier.height(28.dp))
 
+        val today = todayBusinessDate()
+        val unpaidBills = b.bills.filterNot { it.isPaid() }
+        val overdue = unpaidBills.count { it.isOverdue(today) }
         val tiles = listOf(
-            Triple("Logins", b.logins.size, CyanGlow),
-            Triple("Cards", b.artifacts.size, GoldTarnished),
-            Triple("Notes", b.prophecies.size, PurpleMystic),
-            Triple("Chronicles", b.chronicles.size, GoldBright),
-            Triple("Accounts", b.accounts.size, IncomeGreen),
-            Triple("Ledger rows", b.ledger.size, AmberWarn)
+            OverviewTile("Logins", "ᚠ", "${b.logins.size}", GoldIce, Section.LOGINS),
+            OverviewTile("Cards", "ᛗ", "${b.artifacts.size}", GoldIce, Section.CARDS),
+            OverviewTile("Notes", "ᚦ", "${b.prophecies.size}", GoldIce, Section.NOTES),
+            OverviewTile("Chronicles", "ᚱ", "${b.chronicles.size}", GoldIce, Section.CHRONICLES),
+            OverviewTile("Unpaid", "ᛒ", formatMoney(unpaidBills.sumOf { it.amount }), MoltenGold, Section.BILLS),
+            OverviewTile("Overdue", "ᛒ", "$overdue", if (overdue > 0) ExpenseRed else IncomeGreen, Section.BILLS),
         )
-        tiles.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
-                row.forEach { (label, count, accent) ->
-                    StatTile(label, count, accent, Modifier.weight(1f).padding(end = 14.dp))
+        tiles.chunked(3).forEachIndexed { r, row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                row.forEachIndexed { c, t ->
+                    val i = r * 3 + c
+                    ObsidianTile(t.label, Modifier.weight(1f).height(104.dp), rune = t.rune, edgeOffset = i / 6f,
+                        onClick = { state.section = t.section }) {
+                        Spacer(Modifier.weight(1f))
+                        Text(t.value, color = t.tone, fontSize = 28.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
 
@@ -326,7 +345,7 @@ private fun OverviewPane(state: AppState) {
             GemCard(accent = AmberWarn, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     "EXPIRING SOON",
-                    color = AmberWarn, fontSize = 10.sp,
+                    color = AmberWarn, fontSize = 11.sp, fontFamily = CinzelFamily,
                     letterSpacing = 2.sp, fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(12.dp))
@@ -375,16 +394,16 @@ private fun OverviewPane(state: AppState) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "PASSWORD HEALTH",
-                        color = tone, fontSize = 10.sp,
+                        color = tone, fontSize = 11.sp, fontFamily = CinzelFamily,
                         letterSpacing = 2.sp, fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.weight(1f))
-                    Text("$health%", color = tone, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text("$health%", color = tone, fontSize = 24.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(10.dp))
                 Box(
                     Modifier.fillMaxWidth().height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)).background(SurfaceElevated)
+                        .clip(RoundedCornerShape(3.dp)).background(ObsidianInk)
                 ) {
                     Box(
                         Modifier.fillMaxWidth(health / 100f).fillMaxHeight()
@@ -421,25 +440,13 @@ private fun OverviewPane(state: AppState) {
         }
 
         Spacer(Modifier.height(24.dp))
-        Text("Press Ctrl+K to search everything", color = TextMuted, fontSize = 10.sp)
+        Text("Press Ctrl+K to search everything", color = TextSubtle, fontSize = 13.sp)
         Spacer(Modifier.height(20.dp))
     }
 }
 
-@Composable
-private fun StatTile(label: String, count: Int, accent: Color, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.verticalGradient(listOf(SurfaceGem, SurfaceStone)))
-            .border(1.dp, accent.copy(0.22f), RoundedCornerShape(16.dp))
-            .padding(20.dp)
-    ) {
-        Text("$count", color = accent, fontSize = 30.sp, fontWeight = FontWeight.Black)
-        Spacer(Modifier.height(2.dp))
-        Text(label.uppercase(), color = TextMuted, fontSize = 9.sp, letterSpacing = 2.sp)
-    }
-}
+/** One of the Overview's six rune tiles; clicking it opens [section]. */
+private data class OverviewTile(val label: String, val rune: String, val value: String, val tone: Color, val section: Section)
 
 /**
  * Overview's control panel for the browser bridge — the desktop equivalent of

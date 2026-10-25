@@ -71,19 +71,20 @@ fun VaultImportDialog(state: AppState, scope: Section? = null, onClose: () -> Un
     val carried = scoped?.backup?.carriedSections().orEmpty()
     val nothingToDo = scoped != null && carried.sumOf { scoped.backup.countIn(it) } == 0
 
+    val shape = RoundedCornerShape(20.dp)
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = BackgroundDeep,
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.courtGlass(shape),
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        shape = shape,
         title = {
-            Text(
+            CourtDialogTitle(
                 when {
                     payload == null && scope != null -> "IMPORT ${scope.label.uppercase()}"
                     payload == null -> "IMPORT MIGRATION SEAL"
                     else -> "HOW SHOULD THIS LAND?"
-                },
-                color = GoldTarnished, fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp, fontSize = 14.sp
+                }
             )
         },
         text = {
@@ -92,34 +93,33 @@ fun VaultImportDialog(state: AppState, scope: Section? = null, onClose: () -> Un
                 if (found == null) {
                     Text(
                         path?.name ?: "No file chosen",
-                        color = if (path == null) TextMuted else TextParchment, fontSize = 12.sp
+                        color = if (path == null) TextMuted else TextParchment, fontSize = 14.sp
                     )
                     Spacer(Modifier.height(10.dp))
-                    TextButton(onClick = { path = chooseSxvFile() }) {
-                        Text("Choose .sxv file…", color = CyanGlow, fontSize = 12.sp)
-                    }
+                    CourtGhostButton("Choose .sxv file…") { path = chooseSxvFile() }
                     if (scope != null) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             "Only ${scope.label.lowercase()} will be read from it. Everything else " +
                                 "in the file is ignored.",
-                            color = TextMuted, fontSize = 11.sp, lineHeight = 16.sp
+                            color = TextSubtle, fontSize = 13.sp, lineHeight = 18.sp
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
                         singleLine = true,
-                        label = { Text("Archive password", fontSize = 11.sp) },
+                        label = { Text("Archive password", fontSize = 13.sp) },
                         visualTransformation = PasswordVisualTransformation(),
+                        textStyle = CourtFieldText,
                         colors = transferFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else if (nothingToDo) {
                     Text(
                         "This archive holds no ${scope?.label?.lowercase() ?: "records"}.",
-                        color = AmberWarn, fontSize = 12.sp
+                        color = AmberWarn, fontSize = 14.sp, fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -127,7 +127,7 @@ fun VaultImportDialog(state: AppState, scope: Section? = null, onClose: () -> Un
                             .filter { found.backup.countIn(it) > 0 }
                             .joinToString { "${VaultSection.label(it)} (${found.backup.countIn(it)})" }
                             .ifEmpty { "nothing" },
-                        color = TextMuted, fontSize = 11.sp, lineHeight = 16.sp
+                        color = TextSubtle, fontSize = 13.sp, lineHeight = 18.sp
                     )
                 } else {
                     ArchiveContents(found, carried)
@@ -178,7 +178,7 @@ fun VaultImportDialog(state: AppState, scope: Section? = null, onClose: () -> Un
                             Text(
                                 "Every record listed above is discarded and rewritten from the " +
                                     "archive. Version History can undo it.",
-                                color = AmberWarn, fontSize = 11.sp, lineHeight = 16.sp
+                                color = AmberWarn, fontSize = 13.sp, lineHeight = 18.sp
                             )
                         } else {
                             OutcomeTable(plan, policy)
@@ -190,20 +190,28 @@ fun VaultImportDialog(state: AppState, scope: Section? = null, onClose: () -> Un
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "⚠ ${missing.size} referenced image(s) are missing from this archive.",
-                            color = AmberWarn, fontSize = 11.sp
+                            color = AmberWarn, fontSize = 13.sp
                         )
                     }
                 }
 
                 message?.let {
                     Spacer(Modifier.height(10.dp))
-                    Text(it, color = ExpenseRed, fontSize = 11.sp)
+                    Text(it, color = ExpenseRed, fontSize = 13.sp)
                 }
             }
         },
         confirmButton = {
             val found = scoped
-            TextButton(
+            CourtPrimaryButton(
+                label = when {
+                    found == null -> "READ ARCHIVE"
+                    nothingToDo -> "NOTHING TO IMPORT"
+                    mode == VaultMerge.Mode.REPLACE -> "REPLACE"
+                    else -> "MERGE"
+                },
+                // Gold commits; red is kept for the one choice that discards records.
+                tone = if (found != null && !nothingToDo && mode == VaultMerge.Mode.REPLACE) ExpenseRed else null,
                 enabled = if (found == null) path != null && password.isNotEmpty() else !nothingToDo,
                 onClick = {
                     if (found == null) {
@@ -223,26 +231,10 @@ fun VaultImportDialog(state: AppState, scope: Section? = null, onClose: () -> Un
                         }
                     }
                 }
-            ) {
-                Text(
-                    when {
-                        found == null -> "READ ARCHIVE"
-                        nothingToDo -> "NOTHING TO IMPORT"
-                        mode == VaultMerge.Mode.REPLACE -> "REPLACE"
-                        else -> "MERGE"
-                    },
-                    color = when {
-                        found == null -> CyanGlow
-                        nothingToDo -> TextMuted
-                        mode == VaultMerge.Mode.REPLACE -> ExpenseRed
-                        else -> IncomeGreen
-                    },
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            )
         },
         dismissButton = {
-            TextButton(onClick = { password = ""; onClose() }) { Text("CANCEL", color = TextMuted) }
+            CourtTextAction("CANCEL", TextSubtle, onClick = { password = ""; onClose() })
         }
     )
 }
@@ -266,14 +258,14 @@ private fun ArchiveContents(payload: SxvArchive.Payload, carried: List<String>) 
 private fun OutcomeTable(plan: VaultMerge.Plan, policy: VaultMerge.DuplicatePolicy) {
     val touched = plan.sections.filter { it.incoming > 0 }
     if (touched.isEmpty()) {
-        Text("Nothing to add.", color = TextMuted, fontSize = 11.sp)
+        Text("Nothing to add.", color = TextSubtle, fontSize = 13.sp)
         return
     }
     touched.forEach { stats ->
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 VaultSection.label(stats.section),
-                color = TextSubtle, fontSize = 11.sp, modifier = Modifier.width(130.dp)
+                color = TextParchment, fontSize = 13.sp, modifier = Modifier.width(130.dp)
             )
             Tally(stats.fresh, "new", IncomeGreen)
             Tally(stats.identical, "already here", TextMuted)
@@ -291,7 +283,7 @@ private fun OutcomeTable(plan: VaultMerge.Plan, policy: VaultMerge.DuplicatePoli
                 VaultMerge.DuplicatePolicy.KEEP_BOTH ->
                     "${plan.conflicting} record(s) will be added alongside the ones already here."
             },
-            color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp
+            color = TextSubtle, fontSize = 12.sp, lineHeight = 17.sp
         )
     }
 }
@@ -309,9 +301,9 @@ private fun RowScope.Tally(count: Int, label: String, tint: Color) {
         return
     }
     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-        Text("$count", color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.width(4.dp))
-        Text(label, color = TextMuted, fontSize = 9.sp)
+        Text("$count", color = tint, fontSize = 13.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(5.dp))
+        Text(label, color = TextSubtle, fontSize = 12.sp)
     }
 }
 
@@ -370,42 +362,40 @@ fun VaultExportDialog(
     val mismatch = confirm.isNotEmpty() && password != confirm
     val ready = password.length >= 8 && password == confirm
 
+    val shape = RoundedCornerShape(20.dp)
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = BackgroundDeep,
-        shape = RoundedCornerShape(20.dp),
-        title = {
-            Text(
-                if (done != null) "SEAL CREATED" else title,
-                color = GoldTarnished, fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp, fontSize = 14.sp
-            )
-        },
+        modifier = Modifier.courtGlass(shape),
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        shape = shape,
+        title = { CourtDialogTitle(if (done != null) "SEAL CREATED" else title) },
         text = {
             Column(Modifier.width(430.dp)) {
                 if (done != null) {
-                    Text("Saved to:", color = TextSubtle, fontSize = 12.sp)
-                    Spacer(Modifier.height(6.dp))
-                    Text(done!!, color = GoldIce, fontSize = 12.sp)
+                    FieldLabel("SAVED TO")
+                    Text(done!!, color = GoldIce, fontSize = 14.sp)
                     Spacer(Modifier.height(14.dp))
-                    Text(doneHint, color = TextSubtle, fontSize = 11.sp, lineHeight = 17.sp)
+                    Text(doneHint, color = TextSubtle, fontSize = 13.sp, lineHeight = 19.sp)
                 } else {
-                    Text(intro, color = TextSubtle, fontSize = 12.sp, lineHeight = 17.sp)
+                    Text(intro, color = TextSubtle, fontSize = 13.sp, lineHeight = 19.sp)
                     Spacer(Modifier.height(14.dp))
                     sections.forEach { CountRow(VaultSection.label(it), state.backup.countIn(it)) }
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = password, onValueChange = { password = it }, singleLine = true,
-                        label = { Text("Archive password", fontSize = 11.sp) },
+                        label = { Text("Archive password", fontSize = 13.sp) },
                         visualTransformation = PasswordVisualTransformation(),
+                        textStyle = CourtFieldText,
                         colors = transferFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = confirm, onValueChange = { confirm = it }, singleLine = true,
-                        label = { Text("Confirm password", fontSize = 11.sp) },
+                        label = { Text("Confirm password", fontSize = 13.sp) },
                         visualTransformation = PasswordVisualTransformation(),
+                        textStyle = CourtFieldText,
                         colors = transferFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -417,19 +407,17 @@ fun VaultExportDialog(
                     }
                     warn?.let {
                         Spacer(Modifier.height(8.dp))
-                        Text(it, color = if (tooShort) AmberWarn else ExpenseRed, fontSize = 11.sp)
+                        Text(it, color = if (tooShort) AmberWarn else ExpenseRed, fontSize = 13.sp)
                     }
                 }
             }
         },
         confirmButton = {
             if (done != null) {
-                TextButton(onClick = onClose) {
-                    Text("DONE", color = CyanGlow, fontWeight = FontWeight.Bold)
-                }
+                CourtPrimaryButton("DONE", onClick = onClose)
             } else {
-                TextButton(enabled = ready, onClick = {
-                    val target = chooseSaveLocation(defaultArchiveName(fileStem)) ?: return@TextButton
+                CourtPrimaryButton("CHOOSE LOCATION…", enabled = ready, onClick = {
+                    val target = chooseSaveLocation(defaultArchiveName(fileStem)) ?: return@CourtPrimaryButton
                     coroutines.launch {
                         message = null
                         val ok = withContext(Dispatchers.Default) {
@@ -438,18 +426,11 @@ fun VaultExportDialog(
                         password = ""; confirm = ""
                         if (ok) done = target.absolutePath else message = state.error ?: "Export failed."
                     }
-                }) {
-                    Text(
-                        "CHOOSE LOCATION…",
-                        color = if (ready) CyanGlow else TextMuted, fontWeight = FontWeight.Bold
-                    )
-                }
+                })
             }
         },
         dismissButton = {
-            if (done == null) TextButton(onClick = { password = ""; onClose() }) {
-                Text("CANCEL", color = TextMuted)
-            }
+            if (done == null) CourtTextAction("CANCEL", TextSubtle, onClick = { password = ""; onClose() })
         }
     )
 }
@@ -477,12 +458,8 @@ fun TransferActions(state: AppState, scope: Section) {
     var importing by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
 
-    TextButton(onClick = { importing = true }) {
-        Text("IMPORT", color = TextSubtle, fontSize = 11.sp, letterSpacing = 1.sp)
-    }
-    TextButton(onClick = { exporting = true }) {
-        Text("EXPORT", color = TextSubtle, fontSize = 11.sp, letterSpacing = 1.sp)
-    }
+    CourtTextAction("IMPORT", TextSubtle, onClick = { importing = true })
+    CourtTextAction("EXPORT", TextSubtle, onClick = { exporting = true })
 
     if (importing) VaultImportDialog(state, scope) { importing = false }
     if (exporting) VaultExportDialog(state, scope) { exporting = false }
@@ -493,21 +470,21 @@ fun TransferActions(state: AppState, scope: Section) {
 @Composable
 private fun FieldLabel(text: String) {
     Text(
-        text, color = GoldTarnished, fontSize = 9.sp,
-        letterSpacing = 2.sp, fontWeight = FontWeight.Bold
+        text, color = GoldTarnished, fontSize = 10.sp, fontFamily = CinzelFamily,
+        letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold
     )
     Spacer(Modifier.height(6.dp))
 }
 
 @Composable
 private fun CountRow(label: String, count: Int, muted: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(label, color = if (muted) TextMuted else TextSubtle, fontSize = 12.sp)
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = if (muted) TextMuted else TextSubtle, fontSize = 14.sp)
         Spacer(Modifier.weight(1f))
         Text(
             "$count",
             color = if (count == 0) TextMuted else GoldIce,
-            fontSize = 12.sp, fontWeight = FontWeight.Bold
+            fontSize = 13.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
         )
     }
 }
@@ -517,7 +494,7 @@ private fun ChoiceRow(
     selected: Boolean,
     title: String,
     detail: String,
-    accent: Color = CyanGlow,
+    accent: Color = GoldTarnished,
     onClick: () -> Unit
 ) {
     Row(
@@ -526,7 +503,7 @@ private fun ChoiceRow(
             .background(if (selected) accent.copy(0.09f) else Color.Transparent)
             .border(
                 1.dp,
-                if (selected) accent.copy(0.45f) else GoldDark.copy(0.12f),
+                if (selected) accent.copy(0.45f) else GoldTarnished.copy(0.12f),
                 RoundedCornerShape(10.dp)
             )
             .clickable { onClick() }
@@ -545,22 +522,34 @@ private fun ChoiceRow(
             Text(
                 title,
                 color = if (selected) GoldIce else TextParchment,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
             )
-            Text(detail, color = TextMuted, fontSize = 10.sp, lineHeight = 14.sp)
+            Text(detail, color = TextSubtle, fontSize = 13.sp, lineHeight = 17.sp)
         }
     }
 }
 
 @Composable
-private fun transferFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = CyanGlow.copy(0.7f),
-    unfocusedBorderColor = GoldDark.copy(0.3f),
-    focusedTextColor = TextParchment,
-    unfocusedTextColor = TextParchment,
-    cursorColor = CyanGlow
-)
+private fun transferFieldColors() = courtFieldColors()
+
+/** A secondary, outlined gold action — picking a file, not committing anything. */
+@Composable
+private fun CourtGhostButton(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Text(
+        label,
+        color = GoldBright,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(shape)
+            .background(GoldDim.copy(0.25f))
+            .border(1.dp, GoldTarnished.copy(0.35f), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    )
+}
 
 /**
  * AWT's native file dialog rather than Swing's JFileChooser — it uses the real

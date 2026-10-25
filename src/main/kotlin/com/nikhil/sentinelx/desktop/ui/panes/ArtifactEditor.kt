@@ -3,6 +3,9 @@ package com.nikhil.sentinelx.desktop.ui.panes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -137,8 +140,8 @@ fun ArtifactEditor(state: AppState, existing: ArtifactEntity?, onClose: () -> Un
         Row(
             Modifier
                 .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceGem)
-                .border(1.dp, GoldDark.copy(0.2f), RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom)))
+                .border(1.dp, GoldTarnished.copy(0.2f), RoundedCornerShape(12.dp))
                 .padding(4.dp)
         ) {
             listOf("BANK", "IDENTITY").forEach { mode ->
@@ -147,8 +150,8 @@ fun ArtifactEditor(state: AppState, existing: ArtifactEntity?, onClose: () -> Un
                     Modifier
                         .clip(RoundedCornerShape(9.dp))
                         .then(
-                            if (active) Modifier.background(Brush.linearGradient(listOf(GoldBright, GoldTarnished)))
-                            else Modifier
+                            if (active) Modifier.background(GoldInscription)
+                            else Modifier.rowSurface(false)
                         )
                         .clickable {
                             if (mode == "BANK" && !isBank) type = "BANK"
@@ -158,8 +161,10 @@ fun ArtifactEditor(state: AppState, existing: ArtifactEntity?, onClose: () -> Un
                 ) {
                     Text(
                         mode,
-                        color = if (active) BackgroundVoid else TextSubtle,
-                        fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
+                        color = if (active) ObsidianVoid else TextSubtle,
+                        fontSize = 11.sp, letterSpacing = 2.sp,
+                        fontFamily = CinzelFamily,
+                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold
                     )
                 }
             }
@@ -168,8 +173,7 @@ fun ArtifactEditor(state: AppState, existing: ArtifactEntity?, onClose: () -> Un
 
         // ── Identity type chips ──────────────────────────────────────────────
         if (!isBank) {
-            Text("DOCUMENT TYPE", color = GoldTarnished, fontSize = 8.sp, letterSpacing = 1.5.sp,
-                modifier = Modifier.padding(start = 2.dp, bottom = 5.dp))
+            FormCaption("DOCUMENT TYPE")
             ChipFlow(identityTypes, selected = type) { picked ->
                 if (picked != type) {
                     type = picked
@@ -202,7 +206,7 @@ fun ArtifactEditor(state: AppState, existing: ArtifactEntity?, onClose: () -> Un
             Text(
                 "⚠ Another artifact already has this name and number. The phone keys " +
                     "cards on that pair, so restoring would overwrite one of them.",
-                color = ExpenseRed, fontSize = 11.sp, lineHeight = 16.sp,
+                color = ExpenseRed, fontSize = 13.sp, lineHeight = 18.sp,
                 modifier = Modifier.padding(bottom = 10.dp)
             )
         }
@@ -217,8 +221,7 @@ fun ArtifactEditor(state: AppState, existing: ArtifactEntity?, onClose: () -> Un
         )
 
         // ── Scans ────────────────────────────────────────────────────────────
-        Text("SCANS", color = GoldTarnished, fontSize = 8.sp, letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+        FormCaption("SCANS")
         Row(Modifier.fillMaxWidth().height(120.dp)) {
             ImageSlot("FRONT", front, state, Modifier.weight(1f)) { front = it }
             Spacer(Modifier.width(12.dp))
@@ -250,8 +253,7 @@ private fun SmartField(
 ) {
     if (caption.contains("Gender", true)) {
         Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-            Text(caption.uppercase(), color = GoldTarnished, fontSize = 8.sp, letterSpacing = 1.5.sp,
-                fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp, bottom = 5.dp))
+            FormCaption(caption.uppercase())
             ChipFlow(genders, selected = value.uppercase()) { onChange(it) }
         }
         return
@@ -292,13 +294,14 @@ private fun SuggestionChips(options: List<String>, onPick: (String) -> Unit) {
         options.forEach { option ->
             Text(
                 option,
-                color = CyanSoft, fontSize = 10.sp,
+                color = GoldIce, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(CyanGlow.copy(0.08f))
-                    .border(1.dp, CyanGlow.copy(0.25f), RoundedCornerShape(8.dp))
+                    .background(GoldDim.copy(0.28f))
+                    .rowSurface(false)
+                    .border(1.dp, GoldTarnished.copy(0.28f), RoundedCornerShape(8.dp))
                     .clickable { onPick(option) }
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
                 maxLines = 1
             )
         }
@@ -315,23 +318,36 @@ private fun ChipFlow(options: List<String>, selected: String, onPick: (String) -
                 val active = option.equals(selected, true)
                 Text(
                     option,
-                    color = if (active) BackgroundVoid else TextSubtle,
+                    color = if (active) ObsidianVoid else TextSubtle,
                     fontSize = 10.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    letterSpacing = 0.5.sp,
+                    fontFamily = CinzelFamily,
+                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    letterSpacing = 1.5.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(9.dp))
                         .then(
-                            if (active) Modifier.background(Brush.linearGradient(listOf(GoldBright, GoldTarnished)))
-                            else Modifier.background(SurfaceGem)
+                            if (active) Modifier.background(GoldInscription)
+                            else Modifier
+                                .background(Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom)))
+                                .rowSurface(false)
                         )
-                        .border(1.dp, if (active) GoldBright.copy(0.5f) else GoldDark.copy(0.25f), RoundedCornerShape(9.dp))
+                        .border(1.dp, if (active) MoltenGold.copy(0.45f) else GoldTarnished.copy(0.2f), RoundedCornerShape(9.dp))
                         .clickable { onPick(option) }
                         .padding(horizontal = 11.dp, vertical = 6.dp)
                 )
             }
         }
     }
+}
+
+/** A form caption, matching the editor fields' labels: Cinzel, spaced, gold. */
+@Composable
+private fun FormCaption(text: String) {
+    Text(
+        text, color = GoldTarnished, fontSize = 10.sp, letterSpacing = 2.sp,
+        fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+    )
 }
 
 @Composable
@@ -342,7 +358,9 @@ internal fun ImageSlot(
     modifier: Modifier = Modifier,
     onChange: (String?) -> Unit
 ) {
-    Box(modifier.fillMaxHeight()) {
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    Box(modifier.fillMaxHeight().hoverable(hover)) {
         Box(
             Modifier.fillMaxSize().clickable {
                 ImagePicker.pick().firstOrNull()?.let { picked ->
@@ -353,13 +371,20 @@ internal fun ImageSlot(
             if (fileName.isNullOrBlank()) {
                 Box(
                     Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
-                        .background(SurfaceStone)
-                        .border(1.dp, GoldDark.copy(0.22f), RoundedCornerShape(12.dp)),
+                        .background(Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom)))
+                        .border(
+                            1.dp,
+                            GoldTarnished.copy(if (hovered) 0.4f else 0.18f),
+                            RoundedCornerShape(12.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("+", color = GoldDark, fontSize = 22.sp)
-                        Text(label, color = TextMuted, fontSize = 8.sp, letterSpacing = 1.5.sp)
+                        Text("+", color = if (hovered) MoltenGold else GoldTarnished, fontSize = 22.sp, fontFamily = CinzelFamily)
+                        Text(
+                            label, color = TextSubtle, fontSize = 9.sp, letterSpacing = 2.sp,
+                            fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             } else {
@@ -373,12 +398,13 @@ internal fun ImageSlot(
         }
         if (!fileName.isNullOrBlank()) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp)
-                    .clip(CircleShape).background(BackgroundVoid.copy(0.8f))
+                Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
+                    .clip(CircleShape).background(ObsidianVoid.copy(0.85f))
+                    .border(1.dp, ExpenseRed.copy(0.4f), CircleShape)
                     .clickable { onChange(null) },
                 contentAlignment = Alignment.Center
             ) {
-                Text("×", color = ExpenseRed, fontSize = 13.sp)
+                Text("×", color = ExpenseRed, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

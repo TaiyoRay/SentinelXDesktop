@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -13,15 +17,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
@@ -77,15 +87,25 @@ fun NoteProgressTrack(fraction: Float, accent: Color, height: androidx.compose.u
     Box(
         Modifier.fillMaxWidth().height(height)
             .clip(RoundedCornerShape(2.dp))
-            .background(SurfaceElevated)
+            .background(ObsidianInk)
+            .border(1.dp, GoldTarnished.copy(0.08f), RoundedCornerShape(2.dp))
     ) {
         Box(
             Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight()
                 .clip(RoundedCornerShape(2.dp))
-                .background(accent.copy(0.8f))
+                .background(Brush.horizontalGradient(listOf(accent.copy(0.55f), accent)))
         )
     }
 }
+
+/** Black glass — every Obsidian Court surface in this pane starts from it. */
+private val NoteGlass = Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom))
+
+/**
+ * How many folder tiles run a molten edge at rest. Beyond this a tile lights only
+ * under the pointer — motion has to stay meaningful, not a wall of sweeping light.
+ */
+private const val LIT_FOLDER_TILES = 4
 
 private val dateFormat = SimpleDateFormat("d MMM yyyy", Locale.getDefault())
 private val sortModes = listOf("RECENT", "TITLE", "SIGIL")
@@ -213,6 +233,13 @@ fun NotesPane(state: AppState) {
                 Column(
                     Modifier.width(330.dp).fillMaxHeight()
                         .background(BackgroundVoid.copy(0.5f))
+                        // Engraved edge between the rail and the reader.
+                        .drawBehind {
+                            drawLine(
+                                GoldTarnished.copy(0.12f),
+                                Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1f
+                            )
+                        }
                         .padding(horizontal = 18.dp)
                 ) {
                     SearchField(query, { query = it }, "Search notes, steps and folders")
@@ -229,15 +256,16 @@ fun NotesPane(state: AppState) {
                         }
                         Spacer(Modifier.weight(1f))
                         Box(
-                            Modifier.clip(CircleShape)
-                                .background(SurfaceStone)
+                            Modifier.clip(RoundedCornerShape(9.dp))
+                                .background(NoteGlass)
+                                .border(1.dp, GoldTarnished.copy(0.22f), RoundedCornerShape(9.dp))
                                 .clickable { sortIndex = (sortIndex + 1) % sortModes.size }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 "⇅ ${sortModes[sortIndex]}",
-                                color = CyanGlow, fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+                                color = GoldTarnished, fontSize = 10.sp, fontFamily = CinzelFamily,
+                                fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp
                             )
                         }
                     }
@@ -248,45 +276,68 @@ fun NotesPane(state: AppState) {
 
                     if (openFolder != null) {
                         // ── Open folder banner ─────────────────────────────
+                        // The open folder is the rail's one featured surface: glass, its
+                        // colour as a tint, a molten edge, its rune engraved behind.
                         val accent = parseNoteColor(openFolder.colorHex) ?: GoldTarnished
-                        Row(
+                        val bannerShape = RoundedCornerShape(14.dp)
+                        Box(
                             Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(accent.copy(0.10f))
-                                .border(1.dp, accent.copy(0.35f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .clip(bannerShape)
+                                .background(NoteGlass)
+                                .background(Brush.horizontalGradient(listOf(accent.copy(0.16f), accent.copy(0.03f))))
+                                .moltenEdge(14.dp, rest = accent.copy(0.30f), offset = 0.2f)
                         ) {
                             Text(
-                                "←", color = TextMuted, fontSize = 14.sp,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .clickable { openFolderKey = null }
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                                openFolder.glyph,
+                                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 70.dp),
+                                color = accent.copy(0.10f), fontSize = 40.sp, fontFamily = CinzelFamily
                             )
-                            Spacer(Modifier.width(7.dp))
-                            Text(openFolder.glyph, color = accent, fontSize = 15.sp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                openFolder.name,
-                                color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                if (openFolder.locked) "🔒" else "🔓", fontSize = 11.sp,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .clickable { lockDialogFor = openFolder }
-                                    .padding(4.dp)
-                            )
-                            Text(
-                                "⚙", color = TextMuted, fontSize = 12.sp,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .clickable { settingsFor = openFolder }
-                                    .padding(4.dp)
-                            )
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "←", color = TextSubtle, fontSize = 15.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .clickable { openFolderKey = null }
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(openFolder.glyph, color = accent, fontSize = 16.sp)
+                                Spacer(Modifier.width(9.dp))
+                                Text(
+                                    openFolder.name,
+                                    color = GoldIce, fontSize = 13.sp, fontFamily = CinzelFamily,
+                                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .clickable { lockDialogFor = openFolder }
+                                        .padding(5.dp)
+                                ) {
+                                    Icon(
+                                        if (openFolder.locked) Icons.Default.Lock else Icons.Default.LockOpen,
+                                        contentDescription = null,
+                                        tint = if (openFolder.locked) AmberWarn else TextSubtle,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .clickable { settingsFor = openFolder }
+                                        .padding(5.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Settings, contentDescription = null,
+                                        tint = TextSubtle, modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -312,31 +363,43 @@ fun NotesPane(state: AppState) {
                         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                             if (showFolderSection) {
                                 item(key = "tag-folders") { ListSectionTag("FOLDERS", GoldTarnished) }
-                                items(folders, key = { "folder:${it.key}" }) { view ->
-                                    FolderRow(
-                                        view = view,
-                                        onOpen = {
-                                            if (view.sealed) unseal(view) { openFolderKey = view.key }
-                                            else openFolderKey = view.key
-                                        },
-                                        onSettings = {
-                                            if (view.sealed) unseal(view) { settingsFor = view }
-                                            else settingsFor = view
+                                // Folder tiles two abreast; the "new folder" slot closes the
+                                // grid (null). Each row is keyed by its first folder — unique,
+                                // since folder keys are — and the lone new-folder row has its
+                                // own key outside the "folders:" namespace.
+                                val cells: List<FolderRowData?> = folders + listOf(null)
+                                cells.chunked(2).forEachIndexed { rowIndex, pair ->
+                                    val first = pair.first()
+                                    item(key = if (first == null) "folder-new" else "folders:${first.key}") {
+                                        if (first == null) {
+                                            NewFolderTile(compact = true, modifier = Modifier.fillMaxWidth()) { showNewFolder = true }
+                                        } else {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                pair.forEachIndexed { col, view ->
+                                                    if (view == null) {
+                                                        NewFolderTile(compact = false, modifier = Modifier.weight(1f)) { showNewFolder = true }
+                                                    } else {
+                                                        FolderTile(
+                                                            view = view,
+                                                            index = rowIndex * 2 + col,
+                                                            modifier = Modifier.weight(1f),
+                                                            onOpen = {
+                                                                if (view.sealed) unseal(view) { openFolderKey = view.key }
+                                                                else openFolderKey = view.key
+                                                            },
+                                                            onSettings = {
+                                                                if (view.sealed) unseal(view) { settingsFor = view }
+                                                                else settingsFor = view
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                            }
                                         }
-                                    )
-                                }
-                                item(key = "folder-new") {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .border(1.dp, GoldDark.copy(0.3f), RoundedCornerShape(12.dp))
-                                            .clickable { showNewFolder = true }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("+", color = GoldTarnished.copy(0.8f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        Spacer(Modifier.width(10.dp))
-                                        Text("NEW FOLDER", color = GoldTarnished.copy(0.8f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                                     }
                                 }
                             }
@@ -346,19 +409,21 @@ fun NotesPane(state: AppState) {
                                     Row(
                                         Modifier.fillMaxWidth().padding(vertical = 3.dp)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(SurfaceGem)
-                                            .border(1.dp, AmberWarn.copy(0.3f), RoundedCornerShape(12.dp))
+                                            .background(NoteGlass)
+                                            .background(AmberWarn.copy(0.05f))
+                                            .rowSurface(false)
+                                            .border(1.dp, AmberWarn.copy(0.30f), RoundedCornerShape(12.dp))
                                             .clickable { unseal(view) {} }
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("🔒", fontSize = 11.sp)
-                                        Spacer(Modifier.width(8.dp))
+                                        Icon(Icons.Default.Lock, contentDescription = null, tint = AmberWarn, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(10.dp))
                                         Column(Modifier.weight(1f)) {
-                                            Text(view.name, color = TextParchment, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                            Text(view.name, color = TextParchment, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                             Text(
                                                 "$hidden sealed match${if (hidden == 1) "" else "es"} — click to unseal",
-                                                color = TextMuted, fontSize = 10.sp
+                                                color = AmberWarn.copy(0.75f), fontSize = 12.sp
                                             )
                                         }
                                     }
@@ -369,7 +434,7 @@ fun NotesPane(state: AppState) {
                                 if (openFolder == null && !showArchive && !searching) {
                                     if (pinnedCount > 0 && index == 0) ListSectionTag("ᛘ PINNED", GoldBright)
                                     if (index == pinnedCount) {
-                                        ListSectionTag(if (pinnedCount > 0) "LOOSE NOTES" else "NOTES", TextMuted)
+                                        ListSectionTag(if (pinnedCount > 0) "LOOSE NOTES" else "NOTES", TextSubtle)
                                     }
                                 }
                                 NoteRow(
@@ -393,14 +458,15 @@ fun NotesPane(state: AppState) {
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 8.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(SurfaceGem)
+                                    .background(NoteGlass)
                                     .border(1.dp, CyanGlow.copy(0.35f), RoundedCornerShape(12.dp))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     "${selection.size}",
-                                    color = CyanGlow, fontSize = 12.sp, fontWeight = FontWeight.Black
+                                    color = CyanGlow, fontSize = 15.sp,
+                                    fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 BulkAction("MOVE", GoldTarnished, selection.isNotEmpty()) { showMovePicker = true }
@@ -544,98 +610,190 @@ private var pendingUnseal: (() -> Unit)? = null
 
 @Composable
 private fun RailChip(label: String, selected: Boolean, color: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(9.dp)
     Box(
         Modifier
             .padding(end = 6.dp)
-            .clip(CircleShape)
-            .background(if (selected) color.copy(0.22f) else SurfaceStone)
+            .clip(shape)
+            .background(
+                if (selected) Brush.linearGradient(listOf(color.copy(0.22f), color.copy(0.07f)))
+                else NoteGlass
+            )
+            .border(1.dp, if (selected) color.copy(0.55f) else GoldTarnished.copy(0.12f), shape)
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .padding(horizontal = 11.dp, vertical = 6.dp)
     ) {
         Text(
             label,
-            color = if (selected) color else TextMuted,
+            color = if (selected) color else TextSubtle,
             fontSize = 10.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            letterSpacing = 1.sp
+            fontFamily = CinzelFamily,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.5.sp
         )
     }
 }
 
 @Composable
 private fun BulkAction(label: String, color: Color, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier.padding(start = 6.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (enabled) color.copy(0.12f) else SurfaceStone.copy(0.5f))
+            .clip(shape)
+            .background(if (enabled) color.copy(0.12f) else Color.Transparent)
+            .border(1.dp, if (enabled) color.copy(0.35f) else GoldTarnished.copy(0.08f), shape)
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 9.dp, vertical = 6.dp)
     ) {
         Text(
             label,
-            color = if (enabled) color else TextMuted.copy(0.5f),
-            fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+            color = if (enabled) color else TextMuted.copy(0.6f),
+            fontSize = 10.sp, fontFamily = CinzelFamily,
+            fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp
         )
     }
 }
 
+/** Rail section label: Cinzel, wide-tracked, with a rule that fades out to the right. */
 @Composable
 private fun ListSectionTag(label: String, tint: Color) {
-    Text(
-        label,
-        color = tint.copy(0.75f),
-        fontSize = 8.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 2.5.sp,
-        modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 4.dp)
-    )
-}
-
-@Composable
-private fun FolderRow(view: FolderRowData, onOpen: () -> Unit, onSettings: () -> Unit) {
-    val accent = parseNoteColor(view.colorHex) ?: GoldTarnished
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(SurfaceGem)
-            .background(accent.copy(0.06f))
-            .border(1.dp, accent.copy(0.28f), RoundedCornerShape(12.dp))
-            .clickable { onOpen() }
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
-                .background(accent.copy(0.14f))
-                .border(1.dp, accent.copy(0.4f), RoundedCornerShape(9.dp)),
-            Alignment.Center
-        ) {
-            Text(view.glyph, color = accent, fontSize = 14.sp)
-        }
+        Text(
+            label,
+            color = tint.copy(0.85f),
+            fontSize = 10.sp,
+            fontFamily = CinzelFamily,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 3.sp
+        )
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
+        Box(
+            Modifier.weight(1f).height(1.dp)
+                .background(Brush.horizontalGradient(listOf(tint.copy(0.25f), Color.Transparent)))
+        )
+    }
+}
+
+/**
+ * A folder as a tile: black glass tinted with the folder's colour, its rune engraved
+ * large behind, a molten edge lapping the border. Only the first [LIT_FOLDER_TILES]
+ * run the edge at rest; the rest light up while the pointer is over them.
+ */
+@Composable
+private fun FolderTile(
+    view: FolderRowData,
+    index: Int,
+    modifier: Modifier = Modifier,
+    onOpen: () -> Unit,
+    onSettings: () -> Unit
+) {
+    val accent = parseNoteColor(view.colorHex) ?: GoldTarnished
+    val shape = RoundedCornerShape(14.dp)
+    val hover = remember { MutableInteractionSource() }
+    val hovered by hover.collectIsHoveredAsState()
+    val lit = index < LIT_FOLDER_TILES || hovered
+    Box(
+        modifier
+            .height(94.dp)
+            .hoverTilt(4f)
+            .clip(shape)
+            .hoverable(hover)
+            .background(NoteGlass)
+            .background(Brush.linearGradient(listOf(accent.copy(0.10f), accent.copy(0.02f))))
+            .then(
+                if (lit) Modifier.moltenEdge(14.dp, rest = accent.copy(0.24f), offset = (index * 0.23f) % 1f)
+                else Modifier.border(1.dp, accent.copy(0.20f), shape)
+            )
+            .clickable { onOpen() }
+    ) {
+        // The folder's rune, engraved: big, faint, cropped by the tile's corner.
+        Text(
+            view.glyph,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp).offset(y = 14.dp),
+            color = accent.copy(0.10f),
+            fontSize = 58.sp,
+            fontFamily = CinzelFamily
+        )
+        Column(Modifier.fillMaxSize().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(26.dp).clip(RoundedCornerShape(8.dp))
+                        .background(accent.copy(0.14f))
+                        .border(1.dp, accent.copy(0.40f), RoundedCornerShape(8.dp)),
+                    Alignment.Center
+                ) {
+                    Text(view.glyph, color = accent, fontSize = 13.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                if (view.locked) {
+                    Icon(
+                        Icons.Default.Lock, contentDescription = null,
+                        tint = AmberWarn.copy(0.85f), modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(Modifier.width(2.dp))
+                }
+                Box(
+                    Modifier.clip(RoundedCornerShape(6.dp)).clickable { onSettings() }.padding(5.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Settings, contentDescription = null,
+                        tint = TextSubtle.copy(0.7f), modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
             Text(
                 view.name,
-                color = TextParchment, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                color = TextParchment, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text(
-                if (view.sealed) "SEALED · ${view.count}" else "${view.count} note${if (view.count == 1) "" else "s"}",
-                color = if (view.sealed) AmberWarn.copy(0.8f) else TextMuted,
-                fontSize = 9.sp, letterSpacing = 1.sp
+                if (view.sealed) "SEALED · ${view.count}"
+                else "${view.count} NOTE${if (view.count == 1) "" else "S"}",
+                color = if (view.sealed) AmberWarn.copy(0.85f) else TextSubtle,
+                fontSize = 9.sp, fontFamily = CinzelFamily,
+                fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp
             )
         }
-        if (view.locked) {
-            Text("🔒", fontSize = 10.sp)
-            Spacer(Modifier.width(6.dp))
+    }
+}
+
+/** The empty slot that closes the folder grid — or a slim bar when it sits alone. */
+@Composable
+private fun NewFolderTile(compact: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(if (compact) 12.dp else 14.dp)
+    Box(
+        modifier
+            .padding(vertical = if (compact) 4.dp else 0.dp)
+            .height(if (compact) 40.dp else 94.dp)
+            .clip(shape)
+            .rowSurface(false)
+            .border(1.dp, GoldTarnished.copy(0.20f), shape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        if (compact) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("+", color = GoldTarnished.copy(0.85f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "NEW FOLDER", color = GoldTarnished.copy(0.85f), fontSize = 10.sp,
+                    fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp
+                )
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("+", color = GoldTarnished.copy(0.85f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "NEW FOLDER", color = GoldTarnished.copy(0.85f), fontSize = 10.sp,
+                    fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp
+                )
+            }
         }
-        Text(
-            "⚙", color = TextMuted.copy(0.7f), fontSize = 12.sp,
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { onSettings() }
-                .padding(4.dp)
-        )
     }
 }
 
@@ -651,73 +809,109 @@ private fun NoteRow(
     val sigil = sigilOf(note.sigil)
     val noteColor = parseNoteColor(note.colorHex)
     val accent = noteColor ?: sigil.color
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .rowSurface(selected)
-            .background((noteColor ?: Color.Transparent).copy(if (noteColor == null) 0f else 0.08f))
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 11.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (marked != null) {
-                Box(
-                    Modifier.size(16.dp)
-                        .clip(CircleShape)
-                        .background(if (marked) CyanGlow else SurfaceStone)
-                        .border(1.dp, if (marked) CyanGlow else TextMuted.copy(0.5f), CircleShape),
-                    Alignment.Center
-                ) {
-                    if (marked) Text("✓", color = BackgroundVoid, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(sigil.glyph, color = sigil.color, fontSize = 13.sp, modifier = Modifier.width(20.dp))
-            Text(
-                note.title.ifBlank { "Untitled" },
-                color = if (selected) GoldIce else TextParchment,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            if (note.isLocked) {
-                Text("🔒", fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
-            }
-            if (note.isPinned) {
-                Text("ᛘ", color = GoldBright, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        if (note.isLocked) {
-            // A locked note's row never leaks its body.
-            Text("Sealed note", color = TextMuted, fontSize = 11.sp)
-        } else {
-            Text(
-                note.content.replace('\n', ' ').take(90),
-                color = TextMuted,
-                fontSize = 11.sp,
-                maxLines = 2,
-                lineHeight = 15.sp
-            )
-        }
-        val items = if (note.isChecklist()) note.checklistItems() else emptyList()
-        if (items.isNotEmpty() && !note.isLocked) {
-            Spacer(Modifier.height(6.dp))
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(shape)
+                .background(NoteGlass)
+                // The note's own colour, as a tint washing in from the left.
+                .then(
+                    if (noteColor != null) Modifier.background(
+                        Brush.horizontalGradient(listOf(noteColor.copy(0.16f), noteColor.copy(0.03f)))
+                    ) else Modifier
+                )
+                .rowSurface(selected)
+                // Static hairline — rows never run a sweeping edge.
+                .border(
+                    1.dp,
+                    when {
+                        selected -> GoldTarnished.copy(0.32f)
+                        noteColor != null -> noteColor.copy(0.30f)
+                        else -> GoldTarnished.copy(0.12f)
+                    },
+                    shape
+                )
+                .clickable { onClick() }
+                .padding(start = 14.dp, end = 12.dp, top = 11.dp, bottom = 11.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { NoteProgressTrack(note.checklistProgress(), accent) }
-                Spacer(Modifier.width(8.dp))
+                if (marked != null) {
+                    Box(
+                        Modifier.size(16.dp)
+                            .clip(CircleShape)
+                            .background(if (marked) CyanGlow else ObsidianInk)
+                            .border(1.dp, if (marked) CyanGlow else GoldTarnished.copy(0.35f), CircleShape),
+                        Alignment.Center
+                    ) {
+                        if (marked) Text("✓", color = BackgroundVoid, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(sigil.glyph, color = sigil.color, fontSize = 14.sp, modifier = Modifier.width(22.dp))
                 Text(
-                    "${items.count { it.done }}/${items.size}",
-                    color = accent.copy(0.8f), fontSize = 9.sp, fontWeight = FontWeight.Bold
+                    note.title.ifBlank { "Untitled" },
+                    color = if (selected) GoldIce else TextParchment,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (note.isLocked) {
+                    Icon(
+                        Icons.Default.Lock, contentDescription = null, tint = AmberWarn.copy(0.85f),
+                        modifier = Modifier.padding(start = 4.dp).size(12.dp)
+                    )
+                }
+                if (note.isPinned) {
+                    Text("ᛘ", color = GoldBright, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp))
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            if (note.isLocked) {
+                // A locked note's row never leaks its body.
+                Text("Sealed note", color = AmberWarn.copy(0.65f), fontSize = 12.sp)
+            } else {
+                Text(
+                    note.content.replace('\n', ' ').take(90),
+                    color = TextSubtle,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    lineHeight = 16.sp
                 )
             }
+            val items = if (note.isChecklist()) note.checklistItems() else emptyList()
+            if (items.isNotEmpty() && !note.isLocked) {
+                Spacer(Modifier.height(7.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { NoteProgressTrack(note.checklistProgress(), accent) }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${items.count { it.done }}/${items.size}",
+                        color = accent.copy(0.9f), fontSize = 10.sp,
+                        fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            val folder = note.folderName()
+            if (showFolder && folder != null) {
+                Spacer(Modifier.height(5.dp))
+                Text("▸ $folder", color = accent.copy(0.75f), fontSize = 11.sp, maxLines = 1)
+            }
         }
-        val folder = note.folderName()
-        if (showFolder && folder != null) {
-            Spacer(Modifier.height(5.dp))
-            Text("▸ $folder", color = accent.copy(0.65f), fontSize = 9.sp, maxLines = 1)
+        // Left rail: gold when selected, otherwise the note's colour if it has one.
+        if (selected || noteColor != null) {
+            Box(Modifier.matchParentSize().padding(vertical = 10.dp)) {
+                Box(
+                    Modifier.width(3.dp).fillMaxHeight()
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            if (selected) Brush.verticalGradient(listOf(MoltenGold, GoldDark))
+                            else Brush.verticalGradient(listOf(accent, accent.copy(0.25f)))
+                        )
+                )
+            }
         }
     }
 }
@@ -734,16 +928,29 @@ private fun DialogShell(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Column(
+        // Black glass with a molten edge (one dialog at a time, so it may run); the
+        // tint colours the edge's rest so a sealing dialog still reads amber.
+        Box(
             Modifier.width(400.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(BackgroundDeep)
-                .border(1.dp, tint.copy(0.35f), RoundedCornerShape(18.dp))
-                .padding(horizontal = 22.dp, vertical = 20.dp)
+                .background(NoteGlass)
+                .moltenEdge(18.dp, rest = tint.copy(0.32f), offset = 0.1f)
         ) {
-            Text(title, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-            Spacer(Modifier.height(14.dp))
-            content()
+            Text(
+                "ᛟ",
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 18.dp),
+                color = GoldTarnished.copy(0.07f), fontSize = 64.sp, fontFamily = CinzelFamily
+            )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 20.dp)) {
+                Text(
+                    title,
+                    style = TextStyle(brush = GoldInscription),
+                    fontSize = 15.sp, fontFamily = CinzelFamily,
+                    fontWeight = FontWeight.Bold, letterSpacing = 3.sp
+                )
+                Spacer(Modifier.height(14.dp))
+                content()
+            }
         }
     }
 }
@@ -756,11 +963,13 @@ private fun ShellField(
     accent: Color = GoldTarnished,
     masked: Boolean = false
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
     Row(
-        Modifier.fillMaxWidth().height(40.dp)
+        Modifier.fillMaxWidth().height(42.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(SurfaceGem)
-            .border(1.dp, accent.copy(0.25f), RoundedCornerShape(10.dp))
+            .background(NoteGlass)
+            .border(1.dp, if (focused) GoldTarnished.copy(0.7f) else accent.copy(0.25f), RoundedCornerShape(10.dp))
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -768,12 +977,16 @@ private fun ShellField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = TextStyle(color = TextParchment, fontSize = 13.sp),
-            cursorBrush = SolidColor(accent),
+            textStyle = TextStyle(
+                color = TextParchment, fontSize = 14.sp,
+                fontFamily = CormorantFamily, fontWeight = FontWeight.SemiBold
+            ),
+            cursorBrush = SolidColor(MoltenGold),
+            interactionSource = interaction,
             visualTransformation = if (masked) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             modifier = Modifier.weight(1f),
             decorationBox = { inner ->
-                if (value.isEmpty()) Text(placeholder, color = TextMuted, fontSize = 12.sp)
+                if (value.isEmpty()) Text(placeholder, color = TextMuted, fontSize = 13.sp)
                 inner()
             }
         )
@@ -788,23 +1001,34 @@ private fun ShellActions(
     onDismiss: () -> Unit
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onDismiss) { Text("CANCEL", color = TextMuted, fontSize = 11.sp) }
-        Spacer(Modifier.width(6.dp))
-        Box(
-            Modifier.clip(RoundedCornerShape(9.dp))
-                .background(
-                    if (confirmEnabled) androidx.compose.ui.graphics.Brush.linearGradient(listOf(GoldBright, GoldTarnished))
-                    else androidx.compose.ui.graphics.Brush.linearGradient(listOf(SurfaceGem, SurfaceStone))
-                )
-                .clickable(enabled = confirmEnabled) { onConfirm() }
-                .padding(horizontal = 18.dp, vertical = 9.dp)
-        ) {
+        TextButton(onClick = onDismiss) {
             Text(
-                confirmLabel,
-                color = if (confirmEnabled) BackgroundVoid else TextMuted,
-                fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
+                "CANCEL", color = TextSubtle, fontSize = 11.sp, fontFamily = CinzelFamily,
+                fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp
             )
         }
+        Spacer(Modifier.width(6.dp))
+        GoldShellButton(confirmLabel, confirmEnabled, onConfirm)
+    }
+}
+
+/** Inline gold button: inscription-gold fill, Cinzel label; black glass when disabled. */
+@Composable
+private fun GoldShellButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(9.dp)
+    Box(
+        Modifier.clip(shape)
+            .background(if (enabled) GoldInscription else NoteGlass)
+            .then(if (enabled) Modifier else Modifier.border(1.dp, GoldTarnished.copy(0.12f), shape))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 18.dp, vertical = 9.dp)
+    ) {
+        Text(
+            label,
+            color = if (enabled) ObsidianInk else TextMuted,
+            fontSize = 11.sp, fontFamily = CinzelFamily,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
+        )
     }
 }
 
@@ -816,12 +1040,12 @@ private fun GlyphRow(selected: String, accent: Color, onSelect: (String) -> Unit
             Box(
                 Modifier.padding(end = 8.dp).size(34.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (on) accent.copy(0.16f) else SurfaceStone)
-                    .border(1.dp, if (on) accent.copy(0.5f) else GoldDark.copy(0.2f), RoundedCornerShape(10.dp))
+                    .background(if (on) Brush.linearGradient(listOf(accent.copy(0.22f), accent.copy(0.07f))) else NoteGlass)
+                    .border(1.dp, if (on) accent.copy(0.55f) else GoldTarnished.copy(0.12f), RoundedCornerShape(10.dp))
                     .clickable { onSelect(glyph) },
                 Alignment.Center
             ) {
-                Text(glyph, color = if (on) accent else TextMuted, fontSize = 15.sp)
+                Text(glyph, color = if (on) accent else TextSubtle, fontSize = 15.sp)
             }
         }
     }
@@ -836,13 +1060,13 @@ private fun ColorRow(selected: String?, onSelect: (String?) -> Unit) {
             Box(
                 Modifier.padding(end = 8.dp).size(26.dp)
                     .clip(CircleShape)
-                    .background(swatch?.copy(0.85f) ?: SurfaceStone)
-                    .border(if (on) 2.dp else 1.dp, if (on) GoldIce else GoldDark.copy(0.25f), CircleShape)
+                    .background(swatch?.copy(0.85f) ?: ObsidianInk)
+                    .border(if (on) 2.dp else 1.dp, if (on) GoldIce else GoldTarnished.copy(0.18f), CircleShape)
                     .clickable { onSelect(choice) },
                 Alignment.Center
             ) {
-                if (swatch == null) Text("⌀", color = TextMuted, fontSize = 11.sp)
-                else if (on) Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (swatch == null) Text("⌀", color = if (on) GoldIce else TextMuted, fontSize = 11.sp)
+                else if (on) Text("✓", color = GoldIce, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -863,7 +1087,7 @@ private fun NewFolderDialog(
         ShellField(name, { name = it }, "Folder name…")
         if (clash) {
             Spacer(Modifier.height(6.dp))
-            Text("A folder with this name already exists.", color = ExpenseRed, fontSize = 11.sp)
+            Text("A folder with this name already exists.", color = ExpenseRed, fontSize = 12.sp)
         }
         Spacer(Modifier.height(12.dp))
         GlyphRow(glyph, parseNoteColor(colorHex) ?: GoldTarnished) { glyph = it }
@@ -892,7 +1116,7 @@ private fun FolderSettingsDialog(
         ShellField(name, { name = it }, "Name")
         if (clash) {
             Spacer(Modifier.height(6.dp))
-            Text("Another folder already bears this name.", color = ExpenseRed, fontSize = 11.sp)
+            Text("Another folder already bears this name.", color = ExpenseRed, fontSize = 12.sp)
         }
         Spacer(Modifier.height(12.dp))
         GlyphRow(glyph, parseNoteColor(colorHex) ?: GoldTarnished) { glyph = it }
@@ -901,7 +1125,8 @@ private fun FolderSettingsDialog(
         Spacer(Modifier.height(14.dp))
         Text(
             "DELETE FOLDER — its notes go loose, nothing is deleted",
-            color = ExpenseRed.copy(0.8f), fontSize = 10.sp,
+            color = ExpenseRed.copy(0.85f), fontSize = 10.sp, fontFamily = CinzelFamily,
+            fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { confirmDelete = true }
@@ -942,18 +1167,24 @@ private fun FolderLockDialog(
         Row(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (locked) AmberWarn.copy(0.12f) else SurfaceGem)
-                .border(1.dp, if (locked) AmberWarn.copy(0.45f) else GoldDark.copy(0.2f), RoundedCornerShape(10.dp))
+                .background(
+                    if (locked) Brush.linearGradient(listOf(AmberWarn.copy(0.18f), AmberWarn.copy(0.05f)))
+                    else NoteGlass
+                )
+                .border(1.dp, if (locked) AmberWarn.copy(0.45f) else GoldTarnished.copy(0.14f), RoundedCornerShape(10.dp))
                 .clickable { locked = !locked }
                 .padding(horizontal = 13.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(if (locked) "🔒" else "🔓", fontSize = 13.sp)
+            Icon(
+                if (locked) Icons.Default.Lock else Icons.Default.LockOpen, contentDescription = null,
+                tint = if (locked) AmberWarn else TextSubtle, modifier = Modifier.size(15.dp)
+            )
             Spacer(Modifier.width(10.dp))
             Text(
                 if (locked) "SEALED" else "UNSEALED",
-                color = if (locked) AmberWarn else TextMuted,
-                fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp
+                color = if (locked) AmberWarn else TextSubtle,
+                fontSize = 11.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 2.5.sp
             )
         }
         if (locked) {
@@ -961,7 +1192,8 @@ private fun FolderLockDialog(
             Text(
                 if (hasExistingPasscode) "PASSCODE — leave blank to keep the current one"
                 else "PASSCODE — optional but recommended here",
-                color = AmberWarn.copy(0.8f), fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold
+                color = AmberWarn.copy(0.85f), fontSize = 9.sp, letterSpacing = 1.5.sp,
+                fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.height(8.dp))
             ShellField(passcode, { passcode = it }, "Passcode", AmberWarn, masked = true)
@@ -969,7 +1201,7 @@ private fun FolderLockDialog(
             ShellField(confirm, { confirm = it }, "Confirm passcode", AmberWarn, masked = true)
             if (passcodeError != null) {
                 Spacer(Modifier.height(6.dp))
-                Text(passcodeError, color = ExpenseRed, fontSize = 11.sp)
+                Text(passcodeError, color = ExpenseRed, fontSize = 12.sp)
             }
             Spacer(Modifier.height(10.dp))
             Text(
@@ -978,7 +1210,7 @@ private fun FolderLockDialog(
                     "demands biometrics. Forgotten passcodes are recovered with the vault master " +
                     "password here, or a fingerprint on the phone. The seal guards the screen; " +
                     "the vault itself is already encrypted.",
-                color = TextMuted, fontSize = 10.sp, lineHeight = 15.sp
+                color = TextSubtle, fontSize = 12.sp, lineHeight = 17.sp
             )
         }
         Spacer(Modifier.height(14.dp))
@@ -1022,19 +1254,19 @@ private fun FolderPasscodeDialog(
 
     DialogShell("SEALED FOLDER", tint = AmberWarn, onDismiss = onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(folder.glyph, color = parseNoteColor(folder.colorHex) ?: AmberWarn, fontSize = 17.sp)
+            Text(folder.glyph, color = parseNoteColor(folder.colorHex) ?: AmberWarn, fontSize = 18.sp)
             Spacer(Modifier.width(9.dp))
-            Text(folder.name, color = TextParchment, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(folder.name, color = TextParchment, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(12.dp))
         ShellField(entry, { entry = it; wrong = false }, "Passcode — or the vault master password", AmberWarn, masked = true)
         if (wrong) {
             Spacer(Modifier.height(6.dp))
-            Text("Neither the passcode nor the master password.", color = ExpenseRed, fontSize = 11.sp)
+            Text("Neither the passcode nor the master password.", color = ExpenseRed, fontSize = 12.sp)
         }
         if (checking) {
             Spacer(Modifier.height(6.dp))
-            Text("Checking…", color = TextMuted, fontSize = 11.sp)
+            Text("Checking…", color = TextSubtle, fontSize = 12.sp)
         }
         Spacer(Modifier.height(14.dp))
         ShellActions("UNSEAL", entry.isNotEmpty() && !checking, { attempt() }, onDismiss)
@@ -1049,7 +1281,7 @@ private fun CurtainDialog(folder: FolderRowData, onReveal: () -> Unit, onDismiss
                 "fingerprint; this desktop has no biometrics, and your vault password already " +
                 "proved ownership — so here the seal is a curtain. Add a passcode (🔒 in the " +
                 "folder banner) to enforce it on this machine too.",
-            color = TextSubtle, fontSize = 12.sp, lineHeight = 18.sp
+            color = TextSubtle, fontSize = 13.sp, lineHeight = 19.sp
         )
         Spacer(Modifier.height(16.dp))
         ShellActions("DRAW BACK THE CURTAIN", true, onReveal, onDismiss)
@@ -1074,55 +1306,52 @@ private fun MoveNotesDialog(
             Row(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(9.dp))
+                    .rowSurface(false)
                     .clickable { onPick(null) }
-                    .padding(horizontal = 6.dp, vertical = 9.dp),
+                    .padding(horizontal = 8.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("⌀", color = TextMuted, fontSize = 13.sp, modifier = Modifier.width(22.dp))
-                Text("No folder — loose notes", color = TextSubtle, fontSize = 12.sp)
+                Text("⌀", color = TextMuted, fontSize = 13.sp, modifier = Modifier.width(24.dp))
+                Text("No folder — loose notes", color = TextSubtle, fontSize = 14.sp)
             }
             folders.forEach { view ->
                 val accent = parseNoteColor(view.colorHex) ?: GoldTarnished
                 Row(
                     Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(9.dp))
+                        .rowSurface(false)
                         .clickable { onPick(view.name) }
-                        .padding(horizontal = 6.dp, vertical = 9.dp),
+                        .padding(horizontal = 8.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(view.glyph, color = accent, fontSize = 13.sp, modifier = Modifier.width(22.dp))
-                    Text(view.name, color = TextParchment, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                    Text(view.glyph, color = accent, fontSize = 14.sp, modifier = Modifier.width(24.dp))
+                    Text(view.name, color = TextParchment, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
                     if (view.locked) {
-                        Text("🔒", fontSize = 9.sp)
+                        Icon(
+                            Icons.Default.Lock, contentDescription = null,
+                            tint = AmberWarn.copy(0.85f), modifier = Modifier.size(11.dp)
+                        )
                         Spacer(Modifier.width(6.dp))
                     }
-                    Text("${view.count}", color = TextMuted, fontSize = 10.sp)
+                    Text(
+                        "${view.count}", color = TextSubtle, fontSize = 11.sp,
+                        fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
-        HorizontalDivider(color = GoldDark.copy(0.15f))
+        Box(
+            Modifier.fillMaxWidth().height(1.dp)
+                .background(Brush.horizontalGradient(listOf(GoldTarnished.copy(0.25f), Color.Transparent)))
+        )
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 ShellField(newName, { newName = it }, "…or a new folder")
             }
             Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.clip(RoundedCornerShape(9.dp))
-                    .background(
-                        if (newName.isNotBlank()) androidx.compose.ui.graphics.Brush.linearGradient(listOf(GoldBright, GoldTarnished))
-                        else androidx.compose.ui.graphics.Brush.linearGradient(listOf(SurfaceGem, SurfaceStone))
-                    )
-                    .clickable(enabled = newName.isNotBlank()) { onPick(newName.trim()) }
-                    .padding(horizontal = 13.dp, vertical = 10.dp)
-            ) {
-                Text(
-                    "MOVE",
-                    color = if (newName.isNotBlank()) BackgroundVoid else TextMuted,
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
-                )
-            }
+            GoldShellButton("MOVE", newName.isNotBlank()) { onPick(newName.trim()) }
         }
     }
 }
@@ -1147,47 +1376,84 @@ private fun NoteReader(state: AppState, note: ProphecyEntity, onEdit: () -> Unit
     var revealed by remember(note.id) { mutableStateOf(!note.isLocked) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(sigil.glyph, color = sigil.color, fontSize = 30.sp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    note.title.ifBlank { "Untitled" },
-                    color = GoldIce,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = CinzelFamily
-                )
-                Text(
-                    listOfNotNull(
-                        sigil.name,
-                        note.folderName()?.let { "▸ $it" },
-                        dateFormat.format(Date(note.timestamp)),
-                        if (note.isLocked) "🔒 locked" else null
-                    ).joinToString(" · "),
-                    color = TextMuted,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.5.sp
-                )
+        // ── Hero: the open note as a featured card ──────────────────────────
+        // Black glass washed with the note's colour, a molten edge, and the sigil's
+        // rune engraved large in the corner.
+        val heroShape = RoundedCornerShape(18.dp)
+        Box(
+            Modifier.fillMaxWidth()
+                .clip(heroShape)
+                .background(NoteGlass)
+                .background(Brush.horizontalGradient(listOf(accent.copy(0.12f), Color.Transparent)))
+                .moltenEdge(18.dp, rest = accent.copy(0.22f), offset = 0.45f)
+        ) {
+            Text(
+                sigil.glyph,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 28.dp).offset(y = 34.dp),
+                color = accent.copy(0.07f),
+                fontSize = 120.sp,
+                fontFamily = CinzelFamily
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 18.dp, bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(50.dp).clip(RoundedCornerShape(14.dp))
+                        .background(sigil.color.copy(0.12f))
+                        .border(1.dp, sigil.color.copy(0.40f), RoundedCornerShape(14.dp)),
+                    Alignment.Center
+                ) {
+                    Text(sigil.glyph, color = sigil.color, fontSize = 26.sp)
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        note.title.ifBlank { "Untitled" },
+                        style = TextStyle(brush = GoldInscription),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = CinzelFamily,
+                        letterSpacing = 1.sp
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        listOfNotNull(
+                            sigil.name,
+                            note.folderName()?.let { "▸ $it" },
+                            dateFormat.format(Date(note.timestamp)),
+                            if (note.isLocked) "🔒 locked" else null
+                        ).joinToString(" · "),
+                        color = TextSubtle,
+                        fontSize = 10.sp,
+                        fontFamily = CinzelFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 2.sp
+                    )
+                }
+                TextButton(onClick = { state.toggleNotePinned(note) }) {
+                    Text(
+                        if (note.isPinned) "ᛘ UNPIN" else "ᛘ PIN",
+                        color = if (note.isPinned) GoldBright else TextSubtle,
+                        fontSize = 11.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp
+                    )
+                }
+                TextButton(onClick = { state.toggleNoteArchived(note) }) {
+                    Text(
+                        if (note.isArchived) "RESTORE" else "ARCHIVE",
+                        color = PurpleMystic, fontSize = 11.sp, fontFamily = CinzelFamily,
+                        fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp
+                    )
+                }
+                TextButton(onClick = onEdit) {
+                    Text(
+                        "EDIT", color = accent, fontSize = 11.sp, fontFamily = CinzelFamily,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                CopyButton("${note.title}\n\n${note.content}", "note", accent)
             }
-            TextButton(onClick = { state.toggleNotePinned(note) }) {
-                Text(
-                    if (note.isPinned) "ᛘ UNPIN" else "ᛘ PIN",
-                    color = if (note.isPinned) GoldBright else TextMuted,
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
-                )
-            }
-            TextButton(onClick = { state.toggleNoteArchived(note) }) {
-                Text(
-                    if (note.isArchived) "RESTORE" else "ARCHIVE",
-                    color = PurpleMystic, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
-                )
-            }
-            TextButton(onClick = onEdit) {
-                Text("EDIT", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            }
-            Spacer(Modifier.width(6.dp))
-            CopyButton("${note.title}\n\n${note.content}", "note", accent)
         }
 
         if (note.isArchived) {
@@ -1195,38 +1461,54 @@ private fun NoteReader(state: AppState, note: ProphecyEntity, onEdit: () -> Unit
             Row(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(PurpleMystic.copy(0.10f))
+                    .background(NoteGlass)
+                    .background(PurpleMystic.copy(0.08f))
                     .border(1.dp, PurpleMystic.copy(0.3f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
             ) {
                 Text(
                     "This note is archived — it stays out of the main list until restored.",
-                    color = PurpleMystic, fontSize = 11.sp
+                    color = PurpleMystic, fontSize = 13.sp
                 )
             }
         }
 
-        Spacer(Modifier.height(20.dp))
-        HorizontalDivider(color = accent.copy(0.2f))
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(22.dp))
+        Box(
+            Modifier.widthIn(max = 720.dp).fillMaxWidth().height(1.dp)
+                .background(Brush.horizontalGradient(listOf(accent.copy(0.35f), Color.Transparent)))
+        )
+        Spacer(Modifier.height(22.dp))
 
         if (!revealed) {
+            // The curtain: a sealed panel, amber-edged, until deliberately drawn back.
             Column(
-                Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(vertical = 30.dp),
+                Modifier.widthIn(max = 720.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(NoteGlass)
+                    .background(AmberWarn.copy(0.04f))
+                    .border(1.dp, AmberWarn.copy(0.25f), RoundedCornerShape(16.dp))
+                    .padding(vertical = 34.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("🔒", fontSize = 34.sp)
-                Spacer(Modifier.height(10.dp))
-                Text("SEALED INSCRIPTION", color = AmberWarn, fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(14.dp))
+                Icon(Icons.Default.Lock, contentDescription = null, tint = AmberWarn, modifier = Modifier.size(30.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "SEALED INSCRIPTION", color = AmberWarn, fontSize = 12.sp, letterSpacing = 4.sp,
+                    fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(16.dp))
                 Box(
                     Modifier.clip(RoundedCornerShape(10.dp))
-                        .background(AmberWarn.copy(0.14f))
-                        .border(1.dp, AmberWarn.copy(0.4f), RoundedCornerShape(10.dp))
+                        .background(Brush.linearGradient(listOf(AmberWarn.copy(0.20f), AmberWarn.copy(0.07f))))
+                        .border(1.dp, AmberWarn.copy(0.45f), RoundedCornerShape(10.dp))
                         .clickable { revealed = true }
-                        .padding(horizontal = 18.dp, vertical = 9.dp)
+                        .padding(horizontal = 20.dp, vertical = 9.dp)
                 ) {
-                    Text("REVEAL", color = AmberWarn, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Text(
+                        "REVEAL", color = AmberWarn, fontSize = 11.sp, letterSpacing = 3.sp,
+                        fontFamily = CinzelFamily, fontWeight = FontWeight.Bold
+                    )
                 }
             }
         } else if (checklist) {
@@ -1238,24 +1520,28 @@ private fun NoteReader(state: AppState, note: ProphecyEntity, onEdit: () -> Unit
                     val done = items.count { it.done }
                     Text(
                         "$done OF ${items.size} COMPLETE",
-                        color = if (done == items.size) IncomeGreen else accent.copy(0.85f),
-                        fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp
+                        color = if (done == items.size) IncomeGreen else accent.copy(0.9f),
+                        fontSize = 10.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 2.5.sp
                     )
                     Spacer(Modifier.weight(1f))
                     if (done > 0) {
                         Text(
                             "UNCHECK ALL",
-                            color = TextMuted, fontSize = 9.sp, letterSpacing = 1.sp,
+                            color = TextSubtle, fontSize = 10.sp, letterSpacing = 1.5.sp,
+                            fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable { state.setNoteChecklist(note, items.map { it.copy(done = false) }) }
-                                .padding(horizontal = 6.dp)
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                         Text(
                             "CLEAR DONE",
-                            color = ExpenseRed.copy(0.8f), fontSize = 9.sp, letterSpacing = 1.sp,
+                            color = ExpenseRed.copy(0.85f), fontSize = 10.sp, letterSpacing = 1.5.sp,
+                            fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
                                 .clickable { state.setNoteChecklist(note, items.filter { !it.done }) }
-                                .padding(horizontal = 6.dp)
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
                 }
@@ -1270,6 +1556,7 @@ private fun NoteReader(state: AppState, note: ProphecyEntity, onEdit: () -> Unit
                     Row(
                         Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(9.dp))
+                            .rowSurface(false)
                             .clickable {
                                 state.setNoteChecklist(
                                     note,
@@ -1282,28 +1569,28 @@ private fun NoteReader(state: AppState, note: ProphecyEntity, onEdit: () -> Unit
                         Box(
                             Modifier.size(20.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(if (item.done) accent.copy(0.18f) else SurfaceStone)
+                                .background(if (item.done) accent.copy(0.18f) else ObsidianInk)
                                 .border(
                                     1.dp,
-                                    if (item.done) accent.copy(0.55f) else GoldDark.copy(0.3f),
+                                    if (item.done) accent.copy(0.55f) else GoldTarnished.copy(0.28f),
                                     RoundedCornerShape(6.dp)
                                 ),
                             Alignment.Center
                         ) {
                             if (item.done) Text("✓", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
-                        Spacer(Modifier.width(11.dp))
+                        Spacer(Modifier.width(12.dp))
                         Text(
                             item.text,
                             color = if (item.done) TextMuted else TextParchment,
-                            fontSize = 14.sp,
-                            lineHeight = 21.sp,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
                             textDecoration = if (item.done) TextDecoration.LineThrough else null
                         )
                     }
                 }
                 if (items.isEmpty()) {
-                    Text("This checklist is empty — edit it to add steps.", color = TextMuted, fontSize = 13.sp)
+                    Text("This checklist is empty — edit it to add steps.", color = TextSubtle, fontSize = 14.sp)
                 }
             }
         } else {
@@ -1311,8 +1598,8 @@ private fun NoteReader(state: AppState, note: ProphecyEntity, onEdit: () -> Unit
             Text(
                 note.content.ifBlank { "This note is empty." },
                 color = TextParchment,
-                fontSize = 14.sp,
-                lineHeight = 23.sp,
+                fontSize = 15.sp,
+                lineHeight = 24.sp,
                 modifier = Modifier.widthIn(max = 720.dp)
             )
         }
@@ -1323,7 +1610,7 @@ private fun NoteReader(state: AppState, note: ProphecyEntity, onEdit: () -> Unit
                 if (checklist) "${items.size} steps · ${items.count { it.done }} done"
                 else "$words words · ${note.content.length} characters",
                 color = TextMuted,
-                fontSize = 10.sp
+                fontSize = 12.sp
             )
         }
         Spacer(Modifier.height(20.dp))

@@ -25,8 +25,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,15 +111,16 @@ fun BillsPane(state: AppState) {
                 Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp)) {
                     // ── Summary tiles ────────────────────────────────────────
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        BillTile("UNPAID", formatMoney(unpaid.sumOf { it.amount }), "${unpaid.size} bills", AmberWarn, Modifier.weight(1f))
+                        BillTile("UNPAID", formatMoney(unpaid.sumOf { it.amount }), "${unpaid.size} bills", AmberWarn, "ᛒ", 0f, Modifier.weight(1f))
                         BillTile(
                             "OVERDUE",
                             "$overdueCount",
                             if (overdueCount == 0) "nothing late" else "past their due date",
                             if (overdueCount == 0) IncomeGreen else ExpenseRed,
+                            "ᚦ", 0.33f,
                             Modifier.weight(1f)
                         )
-                        BillTile("PAID THIS MONTH", formatMoney(paidThisMonth), thisMonth.format(monthTitle), IncomeGreen, Modifier.weight(1f))
+                        BillTile("PAID THIS MONTH", formatMoney(paidThisMonth), thisMonth.format(monthTitle), IncomeGreen, "ᛟ", 0.66f, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(14.dp))
 
@@ -154,19 +157,31 @@ fun BillsPane(state: AppState) {
                         LazyColumn(Modifier.weight(1f)) {
                             byMonth.forEach { (month, bills) ->
                                 item(key = "month-$month") {
+                                    // Engraved month: inscription-gold Cinzel, a rule that
+                                    // fades toward the month's total.
                                     Row(
-                                        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
+                                        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
                                             month.format(monthTitle).uppercase(),
-                                            color = GoldTarnished, fontSize = 10.sp,
-                                            fontWeight = FontWeight.Black, letterSpacing = 2.sp
+                                            style = TextStyle(brush = GoldInscription),
+                                            fontSize = 12.sp, fontFamily = CinzelFamily,
+                                            fontWeight = FontWeight.Bold, letterSpacing = 3.sp
                                         )
-                                        Spacer(Modifier.weight(1f))
+                                        Spacer(Modifier.width(14.dp))
+                                        Box(
+                                            Modifier.weight(1f).height(1.dp).background(
+                                                Brush.horizontalGradient(
+                                                    listOf(GoldTarnished.copy(0.35f), GoldDark.copy(0.10f), Color.Transparent)
+                                                )
+                                            )
+                                        )
+                                        Spacer(Modifier.width(14.dp))
                                         Text(
                                             formatMoney(bills.sumOf { it.amount }),
-                                            color = TextSubtle, fontSize = 10.sp, fontWeight = FontWeight.Bold
+                                            color = TextSubtle, fontSize = 11.sp,
+                                            fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
@@ -217,35 +232,47 @@ internal fun billIcon(type: String): ImageVector = when (type.uppercase()) {
     else -> Icons.Default.ReceiptLong
 }
 
+/** Black glass — rows and chips sit on it; the tiles carry the molten edge. */
+private val BillGlass = Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom))
+
+/** Summary value tile: black glass, a molten edge, the figure in Cinzel. */
 @Composable
-private fun BillTile(label: String, value: String, sub: String, accent: Color, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(SurfaceStone)
-            .border(1.dp, accent.copy(0.25f), RoundedCornerShape(14.dp))
-            .padding(16.dp)
-    ) {
-        Text(label, color = TextMuted, fontSize = 8.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text(value, color = accent, fontSize = 20.sp, fontWeight = FontWeight.Black)
-        Text(sub, color = TextSubtle, fontSize = 10.sp)
+private fun BillTile(
+    label: String,
+    value: String,
+    sub: String,
+    accent: Color,
+    rune: String,
+    edgeOffset: Float,
+    modifier: Modifier = Modifier
+) {
+    ObsidianTile(label, modifier, rune = rune, edgeOffset = edgeOffset) {
+        Text(
+            value, color = accent, fontSize = 24.sp,
+            fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, maxLines = 1
+        )
+        Text(sub, color = TextSubtle, fontSize = 12.sp, maxLines = 1)
     }
 }
 
 @Composable
 private fun BillChip(label: String, active: Boolean, tint: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(9.dp)
     Box(
         Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(if (active) tint.copy(0.16f) else SurfaceStone)
-            .border(1.dp, if (active) tint.copy(0.5f) else GoldDark.copy(0.25f), RoundedCornerShape(9.dp))
+            .clip(shape)
+            .background(
+                if (active) Brush.linearGradient(listOf(tint.copy(0.20f), tint.copy(0.07f)))
+                else BillGlass
+            )
+            .border(1.dp, if (active) tint.copy(0.55f) else GoldTarnished.copy(0.12f), shape)
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .padding(horizontal = 11.dp, vertical = 7.dp)
     ) {
         Text(
             label, color = if (active) tint else TextSubtle,
-            fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+            fontSize = 10.sp, fontFamily = CinzelFamily,
+            fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp
         )
     }
 }
@@ -254,28 +281,44 @@ private fun BillChip(label: String, active: Boolean, tint: Color, onClick: () ->
 private fun BillRow(bill: BillEntity, today: Long, onTogglePaid: () -> Unit, onClick: () -> Unit) {
     val accent = billAccent(bill.billType)
     val overdue = bill.isOverdue(today)
+    val paid = bill.isPaid()
+    val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(shape)
+            .background(BillGlass)
             .rowSurface(false)
+            // Static hairline — many rows on screen, so no sweeping edge here. An
+            // overdue bill's hairline turns red so it reads before the chip does.
+            .border(1.dp, if (overdue) ExpenseRed.copy(0.30f) else GoldTarnished.copy(0.12f), shape)
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Paid toggle — the daily interaction.
         Box(
             Modifier.size(24.dp).clip(CircleShape)
-                .background(if (bill.isPaid()) IncomeGreen else SurfaceElevated)
-                .border(1.dp, if (bill.isPaid()) IncomeGreen else GoldDark.copy(0.4f), CircleShape)
+                .background(if (paid) IncomeGreen else ObsidianInk)
+                .border(
+                    1.dp,
+                    when {
+                        paid -> IncomeGreen
+                        overdue -> ExpenseRed.copy(0.55f)
+                        else -> GoldTarnished.copy(0.35f)
+                    },
+                    CircleShape
+                )
                 .clickable { onTogglePaid() },
             contentAlignment = Alignment.Center
         ) {
-            if (bill.isPaid()) Text("✓", color = BackgroundVoid, fontSize = 13.sp, fontWeight = FontWeight.Black)
+            if (paid) Text("✓", color = BackgroundVoid, fontSize = 13.sp, fontWeight = FontWeight.Black)
         }
         Spacer(Modifier.width(12.dp))
 
         Box(
-            Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(accent.copy(0.14f)),
+            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))
+                .background(accent.copy(0.12f))
+                .border(1.dp, accent.copy(0.30f), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
             Icon(billIcon(bill.billType), contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
@@ -286,7 +329,8 @@ private fun BillRow(bill: BillEntity, today: Long, onTogglePaid: () -> Unit, onC
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     bill.provider.ifBlank { Bills.label(bill.billType) },
-                    color = TextParchment, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                    color = if (paid) TextSubtle else TextParchment,
+                    fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1
                 )
                 if (bill.billFilenames().isNotEmpty()) {
                     Spacer(Modifier.width(6.dp))
@@ -298,28 +342,34 @@ private fun BillRow(bill: BillEntity, today: Long, onTogglePaid: () -> Unit, onC
                     Bills.label(bill.billType),
                     bill.refNo?.takeIf { it.isNotBlank() }
                 ).joinToString(" · "),
-                color = TextMuted, fontSize = 10.sp, maxLines = 1
+                color = TextSubtle, fontSize = 12.sp, maxLines = 1
             )
         }
 
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 formatMoney(bill.amount),
-                color = if (bill.isPaid()) TextSubtle else accent,
-                fontSize = 13.sp, fontWeight = FontWeight.Black
+                color = when {
+                    paid -> TextSubtle
+                    overdue -> ExpenseRed
+                    else -> GoldIce
+                },
+                fontSize = 14.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
             )
+            Spacer(Modifier.height(4.dp))
+            // Status as a chip: green paid, red overdue, gold due — readable at a glance.
             when {
-                bill.isPaid() -> Text(
-                    "PAID" + (bill.paidDate?.let { " " + businessDateOf(it).format(dueFormat) } ?: ""),
-                    color = IncomeGreen, fontSize = 8.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold
+                paid -> Pill(
+                    "PAID" + (bill.paidDate?.let { " · " + businessDateOf(it).format(dueFormat).uppercase() } ?: ""),
+                    IncomeGreen
                 )
-                overdue -> Text(
-                    "OVERDUE · was due ${businessDateOf(bill.dueDate).format(dueFormat)}",
-                    color = ExpenseRed, fontSize = 8.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold
+                overdue -> Pill(
+                    "OVERDUE · WAS DUE ${businessDateOf(bill.dueDate).format(dueFormat).uppercase()}",
+                    ExpenseRed
                 )
-                else -> Text(
-                    "due ${businessDateOf(bill.dueDate).format(dueFormat)}",
-                    color = TextSubtle, fontSize = 9.sp
+                else -> Pill(
+                    "DUE ${businessDateOf(bill.dueDate).format(dueFormat).uppercase()}",
+                    GoldTarnished
                 )
             }
         }
@@ -389,8 +439,7 @@ fun BillEditor(state: AppState, existing: BillEntity?, onClose: () -> Unit) {
         onDelete = existing?.let { { confirmDelete = true } },
         width = 600
     ) {
-        Text("BILL TYPE", color = GoldTarnished, fontSize = 8.sp, letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = 2.dp, bottom = 5.dp))
+        BillEditorLabel("BILL TYPE")
         Bills.TYPES.chunked(4).forEach { row ->
             Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { type ->
@@ -399,19 +448,23 @@ fun BillEditor(state: AppState, existing: BillEntity?, onClose: () -> Unit) {
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(9.dp))
-                            .background(if (active) tint.copy(0.16f) else SurfaceGem)
-                            .border(1.dp, if (active) tint.copy(0.6f) else GoldDark.copy(0.25f), RoundedCornerShape(9.dp))
+                            .background(
+                                if (active) Brush.linearGradient(listOf(tint.copy(0.20f), tint.copy(0.07f)))
+                                else BillGlass
+                            )
+                            .border(1.dp, if (active) tint.copy(0.6f) else GoldTarnished.copy(0.12f), RoundedCornerShape(9.dp))
                             .clickable { billType = type }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(billIcon(type), contentDescription = null, tint = if (active) tint else TextMuted,
                             modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             Bills.label(type).uppercase(),
                             color = if (active) tint else TextSubtle,
-                            fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp
+                            fontSize = 10.sp, fontFamily = CinzelFamily,
+                            fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp
                         )
                     }
                 }
@@ -427,11 +480,11 @@ fun BillEditor(state: AppState, existing: BillEntity?, onClose: () -> Unit) {
                     Box(
                         Modifier.padding(end = 6.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(CyanGlow.copy(0.08f))
-                            .border(1.dp, CyanGlow.copy(0.25f), RoundedCornerShape(8.dp))
+                            .background(BillGlass)
+                            .border(1.dp, GoldTarnished.copy(0.28f), RoundedCornerShape(8.dp))
                             .clickable { provider = name }
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) { Text(name, color = CyanSoft, fontSize = 10.sp, maxLines = 1) }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) { Text(name, color = GoldBright, fontSize = 12.sp, maxLines = 1) }
                 }
             }
         }
@@ -445,7 +498,7 @@ fun BillEditor(state: AppState, existing: BillEntity?, onClose: () -> Unit) {
             }
         }
         if (dueText.isNotBlank() && parsedDue == null) {
-            Text("Due date must be dd/MM/yyyy.", color = ExpenseRed, fontSize = 10.sp,
+            Text("Due date must be dd/MM/yyyy.", color = ExpenseRed, fontSize = 12.sp,
                 modifier = Modifier.padding(bottom = 8.dp))
         }
 
@@ -461,23 +514,23 @@ fun BillEditor(state: AppState, existing: BillEntity?, onClose: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(16.dp).clip(RoundedCornerShape(4.dp))
-                    .background(if (paid) IncomeGreen else SurfaceElevated),
+                Modifier.size(18.dp).clip(RoundedCornerShape(5.dp))
+                    .background(if (paid) IncomeGreen else ObsidianInk)
+                    .border(1.dp, if (paid) IncomeGreen else GoldTarnished.copy(0.35f), RoundedCornerShape(5.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 if (paid) Text("✓", color = BackgroundVoid, fontSize = 11.sp, fontWeight = FontWeight.Black)
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(9.dp))
             Text(
                 if (paid) "Paid" else "Not paid yet",
-                color = if (paid) IncomeGreen else TextSubtle, fontSize = 12.sp
+                color = if (paid) IncomeGreen else TextSubtle, fontSize = 13.sp
             )
         }
 
         EditorField(notes, { notes = it }, "Notes", singleLine = false, minLines = 2, placeholder = "Optional")
 
-        Text("BILL PHOTO", color = GoldTarnished, fontSize = 8.sp, letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+        BillEditorLabel("BILL PHOTO")
         Row(Modifier.fillMaxWidth().height(110.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             images.forEachIndexed { i, name ->
                 ImageSlot("BILL", name, state, Modifier.weight(1f)) { changed ->
@@ -501,4 +554,14 @@ fun BillEditor(state: AppState, existing: BillEntity?, onClose: () -> Unit) {
             onDismiss = { confirmDelete = false }
         )
     }
+}
+
+/** Editor section eyebrow, Cinzel. */
+@Composable
+private fun BillEditorLabel(text: String) {
+    Text(
+        text, color = GoldTarnished, fontSize = 10.sp, fontFamily = CinzelFamily,
+        fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp,
+        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
+    )
 }

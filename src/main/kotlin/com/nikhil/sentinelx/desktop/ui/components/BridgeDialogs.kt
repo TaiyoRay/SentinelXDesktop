@@ -71,31 +71,38 @@ private fun FillApprovalDialog(
             Modifier
                 .width(420.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(BackgroundDeep)
-                .border(1.dp, GoldDark.copy(0.4f), RoundedCornerShape(20.dp))
+                .courtGlass(RoundedCornerShape(20.dp))
                 .padding(24.dp)
         ) {
+            // The bridge's own colour stays as the eyebrow; the title is the house gold.
             Text(
-                "AUTOFILL REQUEST",
-                color = CyanGlow, fontSize = 15.sp,
-                fontWeight = FontWeight.Black, fontFamily = CinzelFamily, letterSpacing = 2.sp
+                "BROWSER BRIDGE",
+                color = CyanGlow, fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold, fontFamily = CinzelFamily, letterSpacing = 3.sp
             )
+            Spacer(Modifier.height(4.dp))
+            CourtDialogTitle("AUTOFILL REQUEST", fontSize = 16.sp)
             Spacer(Modifier.height(14.dp))
             Text(
                 "A browser wants to fill this login into",
-                color = TextSubtle, fontSize = 12.sp
+                color = TextSubtle, fontSize = 14.sp
             )
-            Text(req.domain, color = GoldBright, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(req.domain, color = GoldBright, fontSize = 15.sp, fontWeight = FontWeight.Bold)
 
             Spacer(Modifier.height(16.dp))
             Column(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(SurfaceGem)
+                    .background(ObsidianInk)
+                    .border(1.dp, GoldTarnished.copy(0.14f), RoundedCornerShape(12.dp))
                     .padding(14.dp)
             ) {
-                Text(req.login.siteName, color = TextParchment, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Text(req.login.username, color = TextSubtle, fontSize = 12.sp)
+                Text(
+                    req.login.siteName, color = GoldIce, fontSize = 14.sp,
+                    fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(req.login.username, color = TextSubtle, fontSize = 14.sp)
             }
 
             if (requireMaster) {
@@ -106,14 +113,14 @@ private fun FillApprovalDialog(
                     label = "Master password",
                     placeholder = "Confirm to release",
                 )
-                if (wrong) Text("Incorrect master password.", color = ExpenseRed, fontSize = 11.sp)
+                if (wrong) Text("Incorrect master password.", color = ExpenseRed, fontSize = 13.sp)
             }
 
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                DialogText("DENY", TextMuted) { req.deny() }
+                DialogText("DENY", TextSubtle) { req.deny() }
                 Spacer(Modifier.width(8.dp))
-                DialogButton(if (checking) "CHECKING…" else "FILL", CyanGlow, enabled = !checking) {
+                DialogButton(if (checking) "CHECKING…" else "FILL", enabled = !checking) {
                     if (requireMaster) {
                         // Argon2id takes ~1s by design — off the UI thread, like
                         // every other call site, or the window freezes per fill.
@@ -143,17 +150,12 @@ private fun CaptureConfirmDialog(req: BridgeCaptureRequest) {
             Modifier
                 .width(440.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(BackgroundDeep)
-                .border(1.dp, GoldTarnished.copy(0.4f), RoundedCornerShape(20.dp))
+                .courtGlass(RoundedCornerShape(20.dp))
                 .padding(24.dp)
         ) {
-            Text(
-                "SEAL THIS LOGIN?",
-                color = GoldTarnished, fontSize = 16.sp,
-                fontWeight = FontWeight.Black, fontFamily = CinzelFamily, letterSpacing = 2.sp
-            )
+            CourtDialogTitle("SEAL THIS LOGIN?", fontSize = 16.sp)
             Spacer(Modifier.height(4.dp))
-            Text("Captured from ${req.domain}", color = TextMuted, fontSize = 11.sp)
+            Text("Captured from ${req.domain}", color = TextSubtle, fontSize = 13.sp)
 
             Spacer(Modifier.height(16.dp))
             EditorField(
@@ -182,17 +184,16 @@ private fun CaptureConfirmDialog(req: BridgeCaptureRequest) {
                 Text(
                     "⚠ \"${req.duplicateOf.siteName}\" already holds a password for this username — " +
                         "sealing replaces it.",
-                    color = AmberWarn, fontSize = 11.sp
+                    color = AmberWarn, fontSize = 13.sp, lineHeight = 18.sp
                 )
             }
 
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                DialogText("NOT NOW", TextMuted) { req.decline() }
+                DialogText("NOT NOW", TextSubtle) { req.decline() }
                 Spacer(Modifier.width(8.dp))
                 DialogButton(
                     if (req.duplicateOf != null) "REPLACE & SEAL" else "SEAL TO VAULT",
-                    GoldTarnished,
                     enabled = site.isNotBlank()
                 ) { req.confirm(site) }
             }
@@ -201,31 +202,13 @@ private fun CaptureConfirmDialog(req: BridgeCaptureRequest) {
 }
 
 @Composable
-private fun DialogText(label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
-    Text(
-        label, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-        modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp)
-    )
-}
+private fun DialogText(label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) =
+    CourtTextAction(label, color, onClick = onClick)
 
+/** Inscription gold — both bridge moments commit with the house primary. */
 @Composable
 private fun DialogButton(
     label: String,
-    color: androidx.compose.ui.graphics.Color,
     enabled: Boolean = true,
     onClick: () -> Unit
-) {
-    Text(
-        label,
-        color = if (enabled) BackgroundDeep else TextMuted,
-        fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (enabled) color else SurfaceElevated)
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-    )
-}
+) = CourtPrimaryButton(label, enabled = enabled, onClick = onClick)

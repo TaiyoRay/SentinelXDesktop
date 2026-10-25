@@ -3,6 +3,9 @@ package com.nikhil.sentinelx.desktop.ui.panes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -13,7 +16,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nikhil.sentinelx.desktop.core.format.ChronicleEntity
@@ -82,7 +87,7 @@ fun ChronicleEditor(state: AppState, existing: ChronicleEntity?, onClose: () -> 
             Text(
                 "⚠ A chronicle with this title already exists. The phone keys documents " +
                     "by title, so restoring would overwrite the other one.",
-                color = ExpenseRed, fontSize = 11.sp, lineHeight = 16.sp,
+                color = ExpenseRed, fontSize = 13.sp, lineHeight = 18.sp,
                 modifier = Modifier.padding(bottom = 10.dp)
             )
         }
@@ -96,28 +101,53 @@ fun ChronicleEditor(state: AppState, existing: ChronicleEntity?, onClose: () -> 
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
-            Text("PAGES", color = GoldTarnished, fontSize = 8.sp, letterSpacing = 1.5.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
+            Text(
+                "PAGES", color = GoldTarnished, fontSize = 10.sp, letterSpacing = 2.sp,
+                fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+            )
             Spacer(Modifier.width(8.dp))
-            Text("${pages.size}", color = TextMuted, fontSize = 9.sp)
+            Box(
+                Modifier.clip(CircleShape)
+                    .border(1.dp, GoldTarnished.copy(0.22f), CircleShape)
+                    .padding(horizontal = 7.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    "${pages.size}", color = TextSubtle, fontSize = 10.sp,
+                    fontFamily = CinzelFamily, fontWeight = FontWeight.Bold
+                )
+            }
             Spacer(Modifier.weight(1f))
             Text(
                 "+ ADD PAGES",
-                color = CyanGlow, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.clickable { addPages() }
+                color = ObsidianVoid, fontSize = 10.sp, letterSpacing = 2.sp,
+                fontFamily = CinzelFamily, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(GoldInscription)
+                    .border(1.dp, MoltenGold.copy(0.45f), RoundedCornerShape(9.dp))
+                    .clickable { addPages() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
 
         if (pages.isEmpty()) {
+            val hover = remember { MutableInteractionSource() }
+            val hovered by hover.collectIsHoveredAsState()
             Box(
                 Modifier.fillMaxWidth().height(96.dp)
-                    .clip(RoundedCornerShape(12.dp)).background(SurfaceStone)
-                    .border(1.dp, GoldDark.copy(0.22f), RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom)))
+                    .border(1.dp, GoldTarnished.copy(if (hovered) 0.4f else 0.18f), RoundedCornerShape(12.dp))
+                    .hoverable(hover)
                     .clickable { addPages() },
                 contentAlignment = Alignment.Center
             ) {
-                Text("Select one or more scans", color = TextMuted, fontSize = 11.sp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("ᛀ", color = if (hovered) GoldTarnished else GoldDark.copy(0.6f), fontSize = 22.sp, fontFamily = CinzelFamily)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Select one or more scans", color = TextSubtle, fontSize = 14.sp)
+                }
             }
         } else {
             LazyRow(Modifier.fillMaxWidth().height(110.dp)) {
@@ -126,26 +156,35 @@ fun ChronicleEditor(state: AppState, existing: ChronicleEntity?, onClose: () -> 
                         VaultImage(
                             fileName = name,
                             loader = { state.readImage(it) },
-                            modifier = Modifier.fillMaxSize(),
+                            // The cover wears a gold hairline, so "first page becomes the
+                            // cover" is visible before saving.
+                            modifier = Modifier.fillMaxSize().then(
+                                if (i == 0) Modifier.border(1.dp, GoldTarnished.copy(0.6f), RoundedCornerShape(12.dp))
+                                else Modifier
+                            ),
                             contentScale = ContentScale.Crop
                         )
                         // Page number, so ordering is obvious before saving.
                         Box(
                             Modifier.align(Alignment.BottomStart).padding(4.dp)
-                                .clip(CircleShape).background(BackgroundVoid.copy(0.85f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .clip(CircleShape).background(ObsidianVoid.copy(0.85f))
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
                         ) {
-                            Text("${i + 1}", color = GoldIce, fontSize = 9.sp)
+                            Text(
+                                "${i + 1}", color = if (i == 0) MoltenGold else GoldIce, fontSize = 9.sp,
+                                fontFamily = CinzelFamily, fontWeight = FontWeight.Bold
+                            )
                         }
                         Box(
-                            Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp)
-                                .clip(CircleShape).background(BackgroundVoid.copy(0.85f))
+                            Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp)
+                                .clip(CircleShape).background(ObsidianVoid.copy(0.85f))
+                                .border(1.dp, ExpenseRed.copy(0.4f), CircleShape)
                                 .clickable {
                                     pages = pages.filterIndexed { idx, _ -> idx != i }
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("×", color = ExpenseRed, fontSize = 12.sp)
+                            Text("×", color = ExpenseRed, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -153,7 +192,7 @@ fun ChronicleEditor(state: AppState, existing: ChronicleEntity?, onClose: () -> 
             Spacer(Modifier.height(6.dp))
             Text(
                 "The first page becomes the cover.",
-                color = TextMuted, fontSize = 9.sp
+                color = TextSubtle, fontSize = 12.sp
             )
         }
     }

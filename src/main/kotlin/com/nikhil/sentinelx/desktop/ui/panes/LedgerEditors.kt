@@ -1,5 +1,6 @@
 package com.nikhil.sentinelx.desktop.ui.panes
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -72,26 +74,29 @@ fun AccountEditor(state: AppState, existing: AccountEntity?, onClose: () -> Unit
             Text(
                 "⚠ An account with this name already exists. The phone keys accounts by " +
                     "name, so restoring would merge them.",
-                color = ExpenseRed, fontSize = 11.sp, lineHeight = 16.sp,
+                color = ExpenseRed, fontSize = 12.sp, lineHeight = 17.sp,
                 modifier = Modifier.padding(bottom = 10.dp)
             )
         }
 
-        Text("COLOUR", color = GoldTarnished, fontSize = 8.sp, letterSpacing = 1.5.sp,
-            modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+        LedgerEditorLabel("COLOUR", Modifier.padding(start = 2.dp, bottom = 8.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             accountColors.forEach { hex ->
                 val parsed = runCatching { Color(hex.removePrefix("#").toLong(16) or 0xFF000000) }
                     .getOrDefault(GoldTarnished)
+                val on = colorHex == hex
                 Box(
                     Modifier.padding(end = 9.dp).size(30.dp).clip(CircleShape).background(parsed)
                         .border(
-                            width = if (colorHex == hex) 2.dp else 0.dp,
-                            color = GoldIce,
+                            width = if (on) 2.dp else 1.dp,
+                            color = if (on) GoldIce else GoldTarnished.copy(0.15f),
                             shape = CircleShape
                         )
-                        .clickable { colorHex = hex }
-                )
+                        .clickable { colorHex = hex },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (on) Text("✓", color = BackgroundVoid, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                }
             }
         }
     }
@@ -158,7 +163,7 @@ fun TransactionEditor(
         if (accounts.isEmpty()) {
             Text(
                 "Create an account first — every transaction belongs to one.",
-                color = AmberWarn, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp)
+                color = AmberWarn, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp)
             )
         }
 
@@ -170,18 +175,22 @@ fun TransactionEditor(
                 Box(
                     Modifier.weight(1f).padding(end = 8.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (on) tone.copy(0.18f) else SurfaceStone)
-                        .border(1.dp, if (on) tone.copy(0.5f) else GoldDark.copy(0.15f), RoundedCornerShape(10.dp))
+                        .background(
+                            if (on) Brush.linearGradient(listOf(tone.copy(0.20f), tone.copy(0.07f)))
+                            else LedgerEditorGlass
+                        )
+                        .border(1.dp, if (on) tone.copy(0.5f) else GoldTarnished.copy(0.12f), RoundedCornerShape(10.dp))
                         .clickable { incoming = isIn }
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         label,
-                        color = if (on) tone else TextMuted,
+                        color = if (on) tone else TextSubtle,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
+                        fontFamily = CinzelFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 2.sp
                     )
                 }
             }
@@ -195,34 +204,38 @@ fun TransactionEditor(
             accent = if (incoming) IncomeGreen else ExpenseRed
         )
         if (amountText.isNotBlank() && amount == null) {
-            Text("Enter a valid number.", color = ExpenseRed, fontSize = 11.sp,
+            Text("Enter a valid number.", color = ExpenseRed, fontSize = 12.sp,
                 modifier = Modifier.padding(bottom = 8.dp))
         }
 
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             // Account
             Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                Text("ACCOUNT", color = GoldTarnished, fontSize = 8.sp, letterSpacing = 1.5.sp,
-                    modifier = Modifier.padding(bottom = 5.dp))
+                LedgerEditorLabel("ACCOUNT", Modifier.padding(bottom = 5.dp))
                 Box {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(SurfaceGem)
-                            .border(1.dp, GoldDark.copy(0.25f), RoundedCornerShape(10.dp))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(LedgerEditorGlass)
+                            .border(1.dp, GoldTarnished.copy(0.18f), RoundedCornerShape(10.dp))
                             .clickable { accountMenu = true }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             accounts.firstOrNull { it.id == accountId }?.name ?: "—",
-                            color = TextParchment, fontSize = 12.sp, maxLines = 1,
+                            color = TextParchment, fontSize = 14.sp, maxLines = 1,
                             modifier = Modifier.weight(1f)
                         )
-                        Text("▾", color = TextMuted, fontSize = 10.sp)
+                        Text("▾", color = GoldTarnished, fontSize = 11.sp)
                     }
-                    DropdownMenu(accountMenu, onDismissRequest = { accountMenu = false }) {
+                    DropdownMenu(
+                        accountMenu, onDismissRequest = { accountMenu = false },
+                        shape = RoundedCornerShape(12.dp),
+                        containerColor = ObsidianGlassTop,
+                        border = BorderStroke(1.dp, GoldTarnished.copy(0.22f))
+                    ) {
                         accounts.forEach { acc ->
                             DropdownMenuItem(
-                                text = { Text(acc.name, fontSize = 12.sp) },
+                                text = { Text(acc.name, color = TextParchment, fontSize = 14.sp) },
                                 onClick = { accountId = acc.id; accountMenu = false }
                             )
                         }
@@ -231,23 +244,35 @@ fun TransactionEditor(
             }
             // Category
             Column(Modifier.weight(1f)) {
-                Text("CATEGORY", color = GoldTarnished, fontSize = 8.sp, letterSpacing = 1.5.sp,
-                    modifier = Modifier.padding(bottom = 5.dp))
+                LedgerEditorLabel("CATEGORY", Modifier.padding(bottom = 5.dp))
                 Box {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(SurfaceGem)
-                            .border(1.dp, GoldDark.copy(0.25f), RoundedCornerShape(10.dp))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(LedgerEditorGlass)
+                            .border(1.dp, GoldTarnished.copy(0.18f), RoundedCornerShape(10.dp))
                             .clickable { categoryMenu = true }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(category, color = TextParchment, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        Text("▾", color = TextMuted, fontSize = 10.sp)
+                        Text(
+                            category, color = TextParchment, fontSize = 11.sp, fontFamily = CinzelFamily,
+                            fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.weight(1f)
+                        )
+                        Text("▾", color = GoldTarnished, fontSize = 11.sp)
                     }
-                    DropdownMenu(categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                    DropdownMenu(
+                        categoryMenu, onDismissRequest = { categoryMenu = false },
+                        shape = RoundedCornerShape(12.dp),
+                        containerColor = ObsidianGlassTop,
+                        border = BorderStroke(1.dp, GoldTarnished.copy(0.22f))
+                    ) {
                         categories.forEach { c ->
                             DropdownMenuItem(
-                                text = { Text(c, fontSize = 12.sp) },
+                                text = {
+                                    Text(
+                                        c, color = TextParchment, fontSize = 11.sp, fontFamily = CinzelFamily,
+                                        fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp
+                                    )
+                                },
                                 onClick = { category = c; categoryMenu = false }
                             )
                         }
@@ -263,9 +288,11 @@ fun TransactionEditor(
             Checkbox(
                 checked = settled,
                 onCheckedChange = { settled = it },
-                colors = CheckboxDefaults.colors(checkedColor = CyanGlow, uncheckedColor = TextMuted)
+                colors = CheckboxDefaults.colors(
+                    checkedColor = CyanGlow, uncheckedColor = GoldTarnished.copy(0.45f), checkmarkColor = BackgroundVoid
+                )
             )
-            Text("Settled", color = TextSubtle, fontSize = 12.sp)
+            Text("Settled", color = TextSubtle, fontSize = 14.sp)
         }
     }
 
@@ -276,4 +303,16 @@ fun TransactionEditor(
             onDismiss = { confirmDelete = false }
         )
     }
+}
+
+/** Black glass for the editor's own pickers (the shared fields style themselves). */
+private val LedgerEditorGlass = Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom))
+
+/** Editor section eyebrow, Cinzel. */
+@Composable
+private fun LedgerEditorLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text, color = GoldTarnished, fontSize = 10.sp, fontFamily = CinzelFamily,
+        fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp, modifier = modifier
+    )
 }

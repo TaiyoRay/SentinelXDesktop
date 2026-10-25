@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,24 +54,22 @@ fun PasswordGeneratorDialog(onClose: () -> Unit) {
     }
     val strength = remember(password) { Strength.of(password) }
 
+    val shape = RoundedCornerShape(18.dp)
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = BackgroundDeep,
-        shape = RoundedCornerShape(18.dp),
-        title = {
-            Text(
-                "PASSWORD GENERATOR",
-                color = GoldTarnished, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 2.sp
-            )
-        },
+        modifier = Modifier.courtGlass(shape),
+        containerColor = Color.Transparent,
+        tonalElevation = 0.dp,
+        shape = shape,
+        title = { CourtDialogTitle("PASSWORD GENERATOR") },
         text = {
             Column(Modifier.width(420.dp)) {
                 // The password itself, with copy and regenerate right on it.
                 Row(
                     Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(BackgroundVoid)
-                        .border(1.dp, GoldDark.copy(0.4f), RoundedCornerShape(10.dp))
+                        .background(ObsidianInk)
+                        .border(1.dp, GoldTarnished.copy(0.30f), RoundedCornerShape(10.dp))
                         .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -82,13 +81,13 @@ fun PasswordGeneratorDialog(onClose: () -> Unit) {
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
-                    CopyButton(value = password, label = "password", tint = CyanGlow)
+                    CopyButton(value = password, label = "password", tint = GoldTarnished)
                     Spacer(Modifier.width(2.dp))
                     IconButton(onClick = { nonce++ }) {
                         Icon(
                             Icons.Default.Autorenew,
                             contentDescription = "Generate a new password",
-                            tint = CyanGlow,
+                            tint = GoldTarnished,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -109,25 +108,35 @@ fun PasswordGeneratorDialog(onClose: () -> Unit) {
                         Box(
                             Modifier.padding(end = 4.dp).width(46.dp).height(4.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(if (i < strength.bars) tone else SurfaceElevated)
+                                .background(if (i < strength.bars) tone else GoldDim.copy(0.45f))
                         )
                     }
                     Spacer(Modifier.width(10.dp))
-                    Text(strength.label, color = tone, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        strength.label, color = tone, fontSize = 11.sp, letterSpacing = 1.5.sp,
+                        fontFamily = CinzelFamily, fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Spacer(Modifier.height(18.dp))
 
                 // Length
-                Text("LENGTH  $length", color = TextSubtle, fontSize = 10.sp, letterSpacing = 1.sp)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        "LENGTH", color = TextSubtle, fontSize = 10.sp, letterSpacing = 2.sp,
+                        fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("$length", color = GoldIce, fontSize = 14.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold)
+                }
                 Slider(
                     value = length.toFloat(),
                     onValueChange = { length = it.toInt() },
                     valueRange = 8f..48f,
                     colors = SliderDefaults.colors(
-                        thumbColor = CyanGlow,
-                        activeTrackColor = CyanGlow.copy(0.6f),
-                        inactiveTrackColor = SurfaceElevated
+                        thumbColor = MoltenGold,
+                        activeTrackColor = GoldTarnished.copy(0.75f),
+                        inactiveTrackColor = GoldDim.copy(0.45f)
                     )
                 )
 
@@ -144,9 +153,7 @@ fun PasswordGeneratorDialog(onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onClose) {
-                Text("CLOSE", color = CyanGlow, fontWeight = FontWeight.Bold)
-            }
+            CourtTextAction("CLOSE", GoldTarnished, onClick = onClose)
         }
     )
 }
@@ -155,17 +162,16 @@ fun PasswordGeneratorDialog(onClose: () -> Unit) {
 private fun GenToggle(label: String, on: Boolean, onToggle: () -> Unit) {
     Box(
         Modifier.clip(RoundedCornerShape(8.dp))
-            .background(if (on) CyanGlow.copy(0.18f) else SurfaceStone)
-            .border(1.dp, if (on) CyanGlow.copy(0.4f) else GoldDark.copy(0.15f), RoundedCornerShape(8.dp))
+            .background(if (on) GoldDim.copy(0.55f) else ObsidianInk)
+            .border(1.dp, if (on) GoldTarnished.copy(0.5f) else GoldTarnished.copy(0.12f), RoundedCornerShape(8.dp))
             .clickable { onToggle() }
             .padding(horizontal = 10.dp, vertical = 7.dp)
     ) {
         Text(
             label,
-            color = if (on) CyanGlow else TextMuted,
-            fontSize = 10.sp,
-            letterSpacing = 0.5.sp,
-            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal
+            color = if (on) MoltenGold else TextSubtle,
+            fontSize = 13.sp,
+            fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold
         )
     }
 }

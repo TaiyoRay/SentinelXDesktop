@@ -109,8 +109,8 @@ fun NoteEditor(
         Row(
             Modifier.fillMaxWidth().height(34.dp).padding(bottom = 0.dp)
                 .clip(RoundedCornerShape(9.dp))
-                .background(SurfaceStone)
-                .border(1.dp, GoldDark.copy(0.15f), RoundedCornerShape(9.dp))
+                .background(ObsidianGlassBottom)
+                .border(1.dp, GoldTarnished.copy(0.12f), RoundedCornerShape(9.dp))
                 .padding(3.dp)
         ) {
             ModeHalf("✎ TEXT", !isChecklist, accent, Modifier.weight(1f)) {
@@ -137,11 +137,11 @@ fun NoteEditor(
                 minLines = 8,
                 placeholder = "Write freely…"
             )
-            Text("$words words · ${content.length} characters", color = TextMuted, fontSize = 10.sp)
+            Text("$words words · ${content.length} characters", color = TextSubtle, fontSize = 12.sp)
         } else {
             Text(
                 "STEPS",
-                color = accent, fontSize = 8.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold,
+                color = accent, fontSize = 9.sp, fontFamily = CinzelFamily, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
             )
             if (items.isNotEmpty()) {
@@ -158,8 +158,8 @@ fun NoteEditor(
                     Box(
                         Modifier.size(22.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (item.done) accent.copy(0.16f) else SurfaceStone)
-                            .border(1.dp, if (item.done) accent.copy(0.5f) else GoldDark.copy(0.25f), RoundedCornerShape(6.dp))
+                            .background(if (item.done) accent.copy(0.16f) else ObsidianGlassBottom)
+                            .border(1.dp, if (item.done) accent.copy(0.5f) else GoldTarnished.copy(0.12f), RoundedCornerShape(6.dp))
                             .clickable {
                                 items = items.toMutableList().also { it[index] = item.copy(done = !item.done) }
                             },
@@ -182,8 +182,8 @@ fun NoteEditor(
                         cursorBrush = SolidColor(accent),
                         modifier = Modifier.weight(1f)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(SurfaceGem)
-                            .border(1.dp, GoldDark.copy(0.18f), RoundedCornerShape(8.dp))
+                            .background(ObsidianGlassTop)
+                            .border(1.dp, GoldTarnished.copy(0.12f), RoundedCornerShape(8.dp))
                             .padding(horizontal = 10.dp, vertical = 7.dp),
                         decorationBox = { inner ->
                             if (item.text.isEmpty()) Text("Step…", color = TextMuted, fontSize = 13.sp)
@@ -209,7 +209,7 @@ fun NoteEditor(
             ) {
                 Text("+", color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(8.dp))
-                Text("ADD STEP", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("ADD STEP", color = accent, fontSize = 10.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             }
             Text(
                 "${items.size} steps · ${items.count { it.done }} done",
@@ -223,7 +223,7 @@ fun NoteEditor(
         Text(
             "SIGIL",
             color = GoldTarnished,
-            fontSize = 8.sp,
+            fontSize = 9.sp, fontFamily = CinzelFamily,
             letterSpacing = 1.5.sp,
             modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
         )
@@ -234,8 +234,8 @@ fun NoteEditor(
                     Modifier
                         .padding(end = 8.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (on) s.color.copy(0.18f) else SurfaceStone)
-                        .border(1.dp, if (on) s.color.copy(0.5f) else GoldDark.copy(0.15f), RoundedCornerShape(10.dp))
+                        .background(if (on) s.color.copy(0.18f) else ObsidianGlassBottom)
+                        .border(1.dp, if (on) s.color.copy(0.5f) else GoldTarnished.copy(0.12f), RoundedCornerShape(10.dp))
                         .clickable { sigil = s.name }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -245,7 +245,7 @@ fun NoteEditor(
                     Text(
                         s.name.take(4),
                         color = if (on) s.color else TextMuted,
-                        fontSize = 7.sp,
+                        fontSize = 9.sp, fontFamily = CinzelFamily,
                         letterSpacing = 0.5.sp
                     )
                 }
@@ -256,7 +256,7 @@ fun NoteEditor(
         Text(
             "COLOR",
             color = accent,
-            fontSize = 8.sp,
+            fontSize = 9.sp, fontFamily = CinzelFamily,
             letterSpacing = 1.5.sp,
             modifier = Modifier.padding(start = 2.dp, bottom = 6.dp)
         )
@@ -267,10 +267,10 @@ fun NoteEditor(
                 Box(
                     Modifier.padding(end = 8.dp).size(26.dp)
                         .clip(CircleShape)
-                        .background(swatch?.copy(0.85f) ?: SurfaceStone)
+                        .background(swatch?.copy(0.85f) ?: ObsidianGlassBottom)
                         .border(
                             width = if (on) 2.dp else 1.dp,
-                            color = if (on) GoldIce else GoldDark.copy(0.25f),
+                            color = if (on) GoldIce else GoldTarnished.copy(0.12f),
                             shape = CircleShape
                         )
                         .clickable { colorHex = choice },
@@ -333,8 +333,8 @@ private fun StateChip(label: String, on: Boolean, color: Color, onClick: () -> U
     Box(
         Modifier.padding(end = 8.dp)
             .clip(RoundedCornerShape(9.dp))
-            .background(if (on) color.copy(0.16f) else SurfaceStone)
-            .border(1.dp, if (on) color.copy(0.5f) else GoldDark.copy(0.15f), RoundedCornerShape(9.dp))
+            .background(if (on) color.copy(0.16f) else ObsidianGlassBottom)
+            .border(1.dp, if (on) color.copy(0.5f) else GoldTarnished.copy(0.12f), RoundedCornerShape(9.dp))
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 6.dp)
     ) {

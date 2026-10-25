@@ -1,10 +1,12 @@
 package com.nikhil.sentinelx.desktop.ui.panes
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -14,14 +16,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -32,6 +38,8 @@ import com.nikhil.sentinelx.desktop.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.jetbrains.skia.FilterBlurMode
+import org.jetbrains.skia.MaskFilter
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -43,6 +51,13 @@ private data class BalancePoint(
 )
 
 private val graphDate = SimpleDateFormat("d MMM ''yy", Locale.getDefault())
+
+/** The line traces itself over this long… */
+private const val TRACE_MS = 950
+/** …then its fill fades in beneath it. Trace + fill stay under 1.3 s. */
+private const val FILL_MS = 320
+/** Expo-ish out: the pen moves fast and settles onto the last point. */
+private val TraceEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
 /**
  * Cumulative-balance trend graph.
@@ -88,13 +103,23 @@ fun BalanceTrendGraph(transactions: List<TransactionEntity>) {
     val current = points.last().balance
     val positive = current >= 0
 
-    // Self-draw: wipe the line in from the left on first paint and whenever the set of
-    // points changes (switching accounts, editing the filter).
-    val reveal = remember { Animatable(0f) }
+    // Self-draw, one shot per data set: the molten line traces itself left to right,
+    // then the fill fades in beneath it. Replays only when the set of points changes
+    // (switching accounts, editing the filter) — never on a loop.
+    val reduce = rememberReduceMotion()
+    val trace = remember { Animatable(0f) }
+    val fill = remember { Animatable(0f) }
     LaunchedEffect(points.size, current) {
-        reveal.snapTo(0f)
-        reveal.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        if (reduce) {
+            trace.snapTo(1f); fill.snapTo(1f)
+            return@LaunchedEffect
+        }
+        trace.snapTo(0f); fill.snapTo(0f)
+        trace.animateTo(1f, tween(TRACE_MS, easing = TraceEasing))
+        fill.animateTo(1f, tween(FILL_MS, easing = LinearOutSlowInEasing))
     }
+
+    val measure = remember { PathMeasure() }
 
     // Hover position in canvas pixels, or null when the cursor is off the plot.
     var hoverPx by remember { mutableStateOf<Float?>(null) }
@@ -103,27 +128,47 @@ fun BalanceTrendGraph(transactions: List<TransactionEntity>) {
     val hInsetDp = 8.dp
     val vInsetDp = 16.dp
 
+    // The glow is a real blur (a Skia mask filter on the stroke), not stacked strokes —
+    // the concept's drop-shadow, softly lit rather than banded. Built once per density.
+    val glowPaint = remember(density) {
+        Paint().apply {
+            style = PaintingStyle.Stroke
+            strokeCap = StrokeCap.Round
+            strokeJoin = StrokeJoin.Round
+            strokeWidth = with(density) { 4.dp.toPx() }
+            asFrameworkPaint().maskFilter =
+                MaskFilter.makeBlur(FilterBlurMode.NORMAL, with(density) { 3.5.dp.toPx() })
+        }
+    }
+
+    // Line tone: molten gold while the balance holds; cooling to red when it is under.
+    val lineTone = if (positive) MoltenGold else ExpenseRed
+
     GemCard(accent = if (positive) GoldTarnished else ExpenseRed, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Text(
                     "BALANCE TREND",
                     color = if (positive) GoldTarnished else ExpenseRed,
-                    fontSize = 9.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold
+                    fontSize = 10.sp, letterSpacing = 2.5.sp,
+                    fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     "${points.size} transactions · ${graphDate.format(Date(points.first().timestamp))} → ${graphDate.format(Date(points.last().timestamp))}",
-                    color = TextMuted, fontSize = 10.sp
+                    color = TextSubtle, fontSize = 12.sp
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text("CURRENT", color = TextMuted, fontSize = 8.sp, letterSpacing = 2.sp)
+                Text(
+                    "CURRENT", color = TextSubtle, fontSize = 9.sp, letterSpacing = 2.sp,
+                    fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+                )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     (if (positive) "+" else "−") + formatMoney(current),
                     color = if (positive) IncomeGreen else ExpenseRed,
-                    fontSize = 18.sp, fontWeight = FontWeight.Black
+                    fontSize = 22.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
                 )
             }
         }
@@ -189,30 +234,48 @@ fun BalanceTrendGraph(transactions: List<TransactionEntity>) {
                     close()                         // back up to the first vertex
                 }
 
-                // Reveal both fill and line left-to-right by clipping to the animated x.
-                clipRect(right = hPx + plotW * reveal.value) {
+                // Fill first, faded in only once the line has finished tracing.
+                if (fill.value > 0f) {
                     drawPath(
                         area,
                         brush = Brush.verticalGradient(
-                            listOf(
-                                (if (positive) GoldTarnished else ExpenseRed).copy(0.28f),
-                                (if (positive) GoldTarnished else ExpenseRed).copy(0.02f)
-                            )
+                            listOf(lineTone.copy(0.30f * fill.value), lineTone.copy(0f)),
+                            startY = vPad, endY = h
                         )
                     )
-                    // Soft under-glow beneath the stroke, then the crisp line on top.
-                    drawPath(
-                        line,
-                        color = (if (positive) GoldBright else ExpenseRed).copy(0.20f),
-                        style = Stroke(width = 6f)
-                    )
-                    drawPath(
-                        line,
-                        brush = Brush.horizontalGradient(
-                            listOf(GoldBright, if (positive) GoldTarnished else ExpenseRed)
-                        ),
-                        style = Stroke(width = 2.5f)
-                    )
+                }
+
+                // The traced portion of the line: a true pen stroke along the path, not
+                // a clip wipe, so the curve itself is what draws.
+                val tracing = trace.value < 1f
+                val head: Offset?
+                val drawn: Path
+                if (tracing) {
+                    measure.setPath(line, false)
+                    val len = measure.length * trace.value
+                    drawn = Path().also { measure.getSegment(0f, len, it, true) }
+                    head = if (trace.value > 0f) measure.getPosition(len) else null
+                } else {
+                    drawn = line
+                    head = null
+                }
+
+                // Soft glow under the stroke, then the crisp molten line on top.
+                drawIntoCanvas { canvas ->
+                    glowPaint.color = lineTone.copy(alpha = 0.55f)
+                    canvas.drawPath(drawn, glowPaint)
+                }
+                drawPath(
+                    drawn,
+                    brush = if (positive) Brush.horizontalGradient(listOf(GoldBright, MoltenGold))
+                    else Brush.horizontalGradient(listOf(MoltenGold, ExpenseRed)),
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+
+                // The pen's hot tip while it is still writing.
+                head?.let { tip ->
+                    drawCircle(lineTone.copy(0.25f), radius = 7.dp.toPx(), center = tip)
+                    drawCircle(MoltenGold, radius = 2.5.dp.toPx(), center = tip)
                 }
 
                 // Dashed zero baseline, only when the range actually straddles zero.
@@ -226,8 +289,8 @@ fun BalanceTrendGraph(transactions: List<TransactionEntity>) {
                     )
                 }
 
-                // Crosshair + marker at the hovered vertex (drawn after the reveal clip
-                // so it is never wiped by the animation).
+                // Crosshair + marker at the hovered vertex (drawn last so it always sits
+                // above the line, whatever the trace has reached).
                 hovered?.let { p ->
                     val x = px(p)
                     val y = py(p.balance)
@@ -255,15 +318,19 @@ fun BalanceTrendGraph(transactions: List<TransactionEntity>) {
                     Modifier
                         .offset { IntOffset(left.roundToInt(), 0) }
                         .width(tipW)
-                        .background(BackgroundVoid.copy(0.92f), RoundedCornerShape(10.dp))
+                        .background(
+                            Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom)),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .border(1.dp, GoldTarnished.copy(0.25f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 7.dp)
                 ) {
-                    Text(graphDate.format(Date(p.timestamp)), color = TextMuted, fontSize = 9.sp)
+                    Text(graphDate.format(Date(p.timestamp)), color = TextSubtle, fontSize = 12.sp)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         (if (p.balance >= 0) "+" else "−") + formatMoney(p.balance),
                         color = if (p.balance >= 0) IncomeGreen else ExpenseRed,
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace
+                        fontSize = 13.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -272,8 +339,14 @@ fun BalanceTrendGraph(transactions: List<TransactionEntity>) {
         // Axis extremes, so the vertical scale is legible without a gridded Y axis.
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("peak ${formatMoney(maxY)}", color = TextMuted, fontSize = 9.sp)
-            if (minY < 0.0) Text("low −${formatMoney(minY)}", color = ExpenseRedDim, fontSize = 9.sp)
+            Text(
+                "PEAK ${formatMoney(maxY)}", color = TextSubtle, fontSize = 10.sp,
+                fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp
+            )
+            if (minY < 0.0) Text(
+                "LOW −${formatMoney(minY)}", color = ExpenseRed.copy(0.75f), fontSize = 10.sp,
+                fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp
+            )
         }
     }
 }

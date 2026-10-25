@@ -1,7 +1,10 @@
 package com.nikhil.sentinelx.desktop.ui.panes
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,11 +16,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nikhil.sentinelx.desktop.core.format.AccountEntity
@@ -81,7 +86,7 @@ fun LedgerPane(state: AppState) {
             }
             TransferActions(state, Section.LEDGER)
             TextButton(onClick = { state.panels.open(PanelRequest.Account(null)) }) {
-                Text("+ ACCOUNT", color = CyanGlow, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("+ ACCOUNT", color = GoldTarnished, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             }
         }
 
@@ -89,6 +94,13 @@ fun LedgerPane(state: AppState) {
             Column(
                 Modifier.width(276.dp).fillMaxHeight()
                     .background(BackgroundVoid.copy(0.5f))
+                    // Engraved edge between the rail and the ledger, as on the sidebar.
+                    .drawBehind {
+                        drawLine(
+                            GoldTarnished.copy(0.12f),
+                            Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1f
+                        )
+                    }
                     .padding(horizontal = 16.dp)
             ) {
                 AccountRow(
@@ -98,8 +110,8 @@ fun LedgerPane(state: AppState) {
                     accent = GoldTarnished
                 ) { accountId = null }
 
-                Spacer(Modifier.height(6.dp))
-                HorizontalDivider(color = GoldDark.copy(0.15f))
+                Spacer(Modifier.height(12.dp))
+                RailEyebrow("ACCOUNTS")
                 Spacer(Modifier.height(6.dp))
 
                 LazyColumn(Modifier.fillMaxSize()) {
@@ -183,42 +195,51 @@ private fun CsvExportDialog(
 
     AlertDialog(
         onDismissRequest = onClose,
-        containerColor = BackgroundDeep,
+        containerColor = ObsidianGlassBottom,
         shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.border(1.dp, GoldTarnished.copy(0.22f), RoundedCornerShape(18.dp)),
         title = {
             Text(
                 if (done == null) "EXPORT CSV" else "EXPORTED",
-                color = GoldTarnished, fontWeight = FontWeight.Bold, fontSize = 14.sp, letterSpacing = 2.sp
+                style = TextStyle(brush = GoldInscription),
+                fontFamily = CinzelFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 3.sp
             )
         },
         text = {
             Column(Modifier.width(400.dp)) {
                 if (done != null) {
-                    Text("Saved to:", color = TextSubtle, fontSize = 12.sp)
+                    Text("Saved to:", color = TextSubtle, fontSize = 13.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text(done!!, color = GoldIce, fontSize = 11.sp)
+                    Text(done!!, color = GoldIce, fontSize = 12.sp)
                 } else {
                     Text(
                         "${transactions.size} transaction(s) will be written as plain text.",
-                        color = TextSubtle, fontSize = 12.sp
+                        color = TextSubtle, fontSize = 13.sp
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
                         "\u26a0 This file is NOT encrypted. Anyone with access to it can read " +
                             "your full transaction history. Only the ledger is exportable \u2014 " +
                             "passwords and card secrets are never written to CSV.",
-                        color = AmberWarn, fontSize = 11.sp, lineHeight = 16.sp
+                        color = AmberWarn, fontSize = 12.sp, lineHeight = 17.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(AmberWarn.copy(0.07f))
+                            .border(1.dp, AmberWarn.copy(0.25f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
                     )
                     failure?.let {
                         Spacer(Modifier.height(8.dp))
-                        Text(it, color = ExpenseRed, fontSize = 11.sp)
+                        Text(it, color = ExpenseRed, fontSize = 12.sp)
                     }
                 }
             }
         },
         confirmButton = {
             if (done != null) {
-                TextButton(onClick = onClose) { Text("DONE", color = CyanGlow, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = onClose) {
+                    Text("DONE", color = GoldTarnished, fontFamily = CinzelFamily, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                }
             } else {
                 TextButton(onClick = {
                     val dialog = FileDialog(null as Frame?, "Save CSV", FileDialog.SAVE)
@@ -233,12 +254,17 @@ private fun CsvExportDialog(
                             .onFailure { failure = it.message ?: "Could not write the file." }
                     }
                 }) {
-                    Text("CHOOSE LOCATION\u2026", color = CyanGlow, fontWeight = FontWeight.Bold)
+                    Text(
+                        "CHOOSE LOCATION\u2026", color = GoldTarnished,
+                        fontFamily = CinzelFamily, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
+                    )
                 }
             }
         },
         dismissButton = {
-            if (done == null) TextButton(onClick = onClose) { Text("CANCEL", color = TextMuted) }
+            if (done == null) TextButton(onClick = onClose) {
+                Text("CANCEL", color = TextMuted, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
+            }
         }
     )
 }
@@ -250,6 +276,26 @@ private fun AccountEntity.color(): Color = runCatching {
     Color(colorHex.removePrefix("#").toLong(16) or 0xFF000000)
 }.getOrDefault(GoldTarnished)
 
+/** Black glass for the rows. Tiles and cards carry the molten edge; rows stay static. */
+private val LedgerGlass = Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom))
+
+/** Rail eyebrow: Cinzel, wide-tracked, with a rule that fades out. */
+@Composable
+private fun RailEyebrow(label: String) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label, color = GoldTarnished.copy(0.7f), fontSize = 10.sp,
+            fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp
+        )
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.weight(1f).height(1.dp).background(
+                Brush.horizontalGradient(listOf(GoldTarnished.copy(0.25f), Color.Transparent))
+            )
+        )
+    }
+}
+
 @Composable
 private fun AccountRow(
     name: String,
@@ -259,38 +305,60 @@ private fun AccountRow(
     onEdit: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .rowSurface(selected)
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
-        Spacer(Modifier.width(10.dp))
-        Text(
-            name,
-            color = if (selected) GoldIce else TextParchment,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.weight(1f),
-            maxLines = 1
-        )
-        Text(
-            formatMoney(balance),
-            color = if (balance < 0) ExpenseRed else IncomeGreen,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
-        if (onEdit != null && selected) {
-            Spacer(Modifier.width(6.dp))
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(shape)
+                // Gold wash when selected, a softer one on hover.
+                .rowSurface(selected)
+                .then(if (selected) Modifier.border(1.dp, GoldTarnished.copy(0.16f), shape) else Modifier)
+                .clickable { onClick() }
+                .padding(start = 16.dp, end = 12.dp, top = 11.dp, bottom = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // The account's colour as a lit bead with a halo, not a flat fill.
+            Box(
+                Modifier.size(14.dp).clip(CircleShape).background(accent.copy(0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(accent))
+            }
+            Spacer(Modifier.width(10.dp))
             Text(
-                "✎",
-                color = TextMuted,
-                fontSize = 12.sp,
-                modifier = Modifier.clickable { onEdit() }
+                name,
+                color = if (selected) GoldIce else TextParchment,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1
             )
+            Text(
+                formatMoney(balance),
+                color = if (balance < 0) ExpenseRed else IncomeGreen,
+                fontSize = 12.sp,
+                fontFamily = CinzelFamily,
+                fontWeight = FontWeight.SemiBold
+            )
+            if (onEdit != null && selected) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "✎",
+                    color = TextSubtle,
+                    fontSize = 13.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onEdit() }.padding(horizontal = 3.dp)
+                )
+            }
+        }
+        if (selected) {
+            // The 3 dp gold rail. matchParentSize so it follows the row, never drives it.
+            Box(Modifier.matchParentSize().padding(vertical = 9.dp)) {
+                Box(
+                    Modifier.width(3.dp).fillMaxHeight()
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Brush.verticalGradient(listOf(MoltenGold, GoldDark)))
+                )
+            }
         }
     }
 }
@@ -302,12 +370,10 @@ private fun LedgerSummaryTiles(transactions: List<TransactionEntity>) {
     val expense = transactions.filter { !it.isIncoming }.sumOf { it.amount }
     val net = income - expense
 
-    Row(Modifier.fillMaxWidth()) {
-        SummaryTile("NET", net, if (net < 0) ExpenseRed else IncomeGreen, Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        SummaryTile("IN", income, IncomeGreen, Modifier.weight(1f))
-        Spacer(Modifier.width(12.dp))
-        SummaryTile("OUT", expense, ExpenseRed, Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        SummaryTile("NET", net, if (net < 0) ExpenseRed else IncomeGreen, "ᛟ", 0f, Modifier.weight(1f))
+        SummaryTile("IN", income, IncomeGreen, "ᚠ", 0.33f, Modifier.weight(1f))
+        SummaryTile("OUT", expense, ExpenseRed, "ᛚ", 0.66f, Modifier.weight(1f))
     }
 }
 
@@ -327,34 +393,49 @@ private fun CategoryBreakdown(transactions: List<TransactionEntity>) {
         .entries.sortedByDescending { it.value }
         .take(6)
 
+    // Bars grow in once when the card appears — a one-shot, never a loop.
+    val reduce = rememberReduceMotion()
+    val grow = remember { Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        grow.animateTo(1f, tween(700, delayMillis = 150, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)))
+    }
+
     if (byCategory.isNotEmpty() && expense > 0) {
         Column {
             GemCard(accent = AmberWarn, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     "SPENDING BY CATEGORY",
-                    color = AmberWarn, fontSize = 9.sp,
-                    letterSpacing = 2.sp, fontWeight = FontWeight.Bold
+                    color = AmberWarn, fontSize = 10.sp, fontFamily = CinzelFamily,
+                    letterSpacing = 2.5.sp, fontWeight = FontWeight.SemiBold
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 byCategory.forEach { (category, amount) ->
                     val fraction = (amount / expense).toFloat().coerceIn(0f, 1f)
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 7.dp)) {
-                        Text(category, color = TextSubtle, fontSize = 11.sp, modifier = Modifier.width(110.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 9.dp)) {
+                        Text(
+                            category, color = TextSubtle, fontSize = 10.sp, fontFamily = CinzelFamily,
+                            fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, maxLines = 1,
+                            modifier = Modifier.width(120.dp)
+                        )
                         Box(
-                            Modifier.weight(1f).height(7.dp)
-                                .clip(RoundedCornerShape(4.dp)).background(SurfaceElevated)
+                            Modifier.weight(1f).height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(ObsidianInk)
+                                .border(1.dp, GoldTarnished.copy(0.08f), RoundedCornerShape(3.dp))
                         ) {
                             Box(
-                                Modifier.fillMaxWidth(fraction).fillMaxHeight()
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Brush.horizontalGradient(listOf(AmberWarn, GoldTarnished)))
+                                Modifier.fillMaxWidth(fraction * grow.value).fillMaxHeight()
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(Brush.horizontalGradient(listOf(AmberWarn, MoltenGold)))
                             )
                         }
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(12.dp))
                         Text(
                             formatMoney(amount),
                             color = TextParchment, fontSize = 11.sp,
-                            modifier = Modifier.width(96.dp)
+                            fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.End, maxLines = 1,
+                            modifier = Modifier.width(104.dp)
                         )
                     }
                 }
@@ -364,52 +445,67 @@ private fun CategoryBreakdown(transactions: List<TransactionEntity>) {
     }
 }
 
+/** Value tile: black glass, molten edge, a faint rune, the money in Cinzel. */
 @Composable
-private fun SummaryTile(label: String, amount: Double, accent: Color, modifier: Modifier = Modifier) {
-    Column(
-        modifier.clip(RoundedCornerShape(14.dp))
-            .background(Brush.verticalGradient(listOf(SurfaceGem, SurfaceStone)))
-            .padding(16.dp)
-    ) {
-        Text(label, color = TextMuted, fontSize = 8.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(5.dp))
-        Text(formatMoney(amount), color = accent, fontSize = 19.sp, fontWeight = FontWeight.Black)
+private fun SummaryTile(
+    label: String,
+    amount: Double,
+    accent: Color,
+    rune: String,
+    edgeOffset: Float,
+    modifier: Modifier = Modifier
+) {
+    ObsidianTile(label, modifier, rune = rune, edgeOffset = edgeOffset) {
+        Text(
+            formatMoney(amount), color = accent, fontSize = 22.sp,
+            fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, maxLines = 1
+        )
     }
 }
 
 @Composable
 private fun TransactionRow(tx: TransactionEntity, onEdit: () -> Unit) {
     val accent = if (tx.isIncoming) IncomeGreen else ExpenseRed
+    val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
+            .background(LedgerGlass)
             .rowSurface(false)
-            .background(SurfaceStone.copy(0.35f))
+            .border(1.dp, GoldTarnished.copy(0.12f), shape)
             .clickable { onEdit() }
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(30.dp).clip(CircleShape).background(accent.copy(0.12f)),
+            Modifier.size(32.dp).clip(CircleShape)
+                .background(accent.copy(0.10f))
+                .border(1.dp, accent.copy(0.30f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(if (tx.isIncoming) "+" else "−", color = accent, fontSize = 15.sp, fontWeight = FontWeight.Black)
+            Text(
+                if (tx.isIncoming) "+" else "−", color = accent, fontSize = 15.sp,
+                fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+            )
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(tx.title.ifBlank { "Untitled" }, color = TextParchment, fontSize = 13.sp, maxLines = 1)
+            Text(
+                tx.title.ifBlank { "Untitled" }, color = TextParchment,
+                fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1
+            )
             Text(
                 "${tx.category} · ${shortDate.format(Date(tx.timestamp))}",
-                color = TextMuted, fontSize = 10.sp
+                color = TextSubtle, fontSize = 12.sp, maxLines = 1
             )
         }
         if (tx.isSettled) {
-            Pill("SETTLED", CyanMuted)
-            Spacer(Modifier.width(8.dp))
+            Pill("SETTLED", CyanSoft)
+            Spacer(Modifier.width(10.dp))
         }
         Text(
             (if (tx.isIncoming) "+" else "−") + formatMoney(tx.amount),
-            color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold
+            color = accent, fontSize = 13.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
         )
     }
 }

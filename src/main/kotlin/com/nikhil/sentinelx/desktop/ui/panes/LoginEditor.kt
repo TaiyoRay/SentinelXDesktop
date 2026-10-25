@@ -1,6 +1,7 @@
 package com.nikhil.sentinelx.desktop.ui.panes
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -14,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,19 +113,21 @@ fun LoginEditor(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "EXISTING", color = TextMuted, fontSize = 8.sp,
-                    letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold
+                    "EXISTING", color = TextSubtle, fontSize = 10.sp, letterSpacing = 2.sp,
+                    fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.width(10.dp))
                 suggestions.forEach { name ->
                     Box(
                         Modifier.padding(end = 6.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(CyanGlow.copy(0.10f))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(GoldDim.copy(0.28f))
+                            .rowSurface(false)
+                            .border(1.dp, GoldTarnished.copy(0.28f), RoundedCornerShape(8.dp))
                             .clickable { site = name }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Text(name, color = CyanGlow, fontSize = 11.sp, maxLines = 1)
+                        Text(name, color = GoldIce, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
             }
@@ -144,7 +148,7 @@ fun LoginEditor(
         if (nearMatch != null && existing == null) {
             Text(
                 "Did you mean \"$nearMatch\"? Otherwise this becomes a separate group.",
-                color = AmberWarn, fontSize = 11.sp,
+                color = AmberWarn, fontSize = 13.sp,
                 modifier = Modifier.padding(bottom = 10.dp)
             )
         }
@@ -160,21 +164,32 @@ fun LoginEditor(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                Modifier.size(16.dp).clip(RoundedCornerShape(4.dp))
-                    .background(if (otpOnly) CyanGlow else SurfaceElevated),
+                Modifier.size(18.dp).clip(RoundedCornerShape(5.dp))
+                    .background(
+                        if (otpOnly) GoldInscription
+                        else Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom))
+                    )
+                    .border(
+                        1.dp,
+                        if (otpOnly) MoltenGold.copy(0.5f) else GoldTarnished.copy(0.35f),
+                        RoundedCornerShape(5.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                if (otpOnly) Text("✓", color = BackgroundVoid, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                if (otpOnly) Text("✓", color = ObsidianVoid, fontSize = 12.sp, fontWeight = FontWeight.Black)
             }
-            Spacer(Modifier.width(8.dp))
-            Text("Logs in with OTP — no password", color = if (otpOnly) CyanGlow else TextSubtle, fontSize = 12.sp)
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "Logs in with OTP — no password",
+                color = if (otpOnly) GoldIce else TextSubtle, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+            )
         }
 
         EditorField(
             value = password,
             onValueChange = { password = it },
             label = "Password",
-            accent = if (otpOnly) TextMuted else CyanGlow,
+            accent = if (otpOnly) TextMuted else GoldTarnished,
             enabled = !otpOnly,
             trailing = {
                 Row {
@@ -186,7 +201,7 @@ fun LoginEditor(
                         Icon(
                             Icons.Default.Autorenew,
                             contentDescription = "Generate password",
-                            tint = CyanGlow,
+                            tint = if (otpOnly) TextMuted else MoltenGold,
                             modifier = Modifier.size(17.dp)
                         )
                     }
@@ -196,7 +211,10 @@ fun LoginEditor(
 
         // Generator controls
         if (!otpOnly) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
-            Text("LENGTH $length", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.sp)
+            Text(
+                "LENGTH $length", color = TextSubtle, fontSize = 10.sp, letterSpacing = 2.sp,
+                fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+            )
             Spacer(Modifier.width(10.dp))
             Slider(
                 value = length.toFloat(),
@@ -204,23 +222,27 @@ fun LoginEditor(
                 valueRange = 8f..48f,
                 modifier = Modifier.width(150.dp).height(20.dp),
                 colors = SliderDefaults.colors(
-                    thumbColor = CyanGlow,
-                    activeTrackColor = CyanGlow.copy(0.6f),
-                    inactiveTrackColor = SurfaceElevated
+                    thumbColor = MoltenGold,
+                    activeTrackColor = GoldTarnished,
+                    inactiveTrackColor = GoldDim.copy(0.6f)
                 )
             )
             Spacer(Modifier.width(14.dp))
             Box(
                 Modifier.clip(CircleShape)
-                    .background(if (useSymbols) CyanGlow.copy(0.2f) else SurfaceStone)
+                    .background(if (useSymbols) GoldDim.copy(0.55f) else ObsidianGlassTop)
+                    .rowSurface(false)
+                    .border(1.dp, GoldTarnished.copy(if (useSymbols) 0.55f else 0.2f), CircleShape)
                     .clickable { useSymbols = !useSymbols }
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Text(
                     "SYMBOLS",
-                    color = if (useSymbols) CyanGlow else TextMuted,
-                    fontSize = 9.sp,
-                    letterSpacing = 1.sp
+                    color = if (useSymbols) MoltenGold else TextSubtle,
+                    fontSize = 10.sp,
+                    letterSpacing = 2.sp,
+                    fontFamily = CinzelFamily,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
@@ -238,11 +260,14 @@ fun LoginEditor(
                 Box(
                     Modifier.padding(end = 3.dp).width(28.dp).height(3.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(if (i < strength.bars) tone else SurfaceElevated)
+                        .background(if (i < strength.bars) tone else GoldDim.copy(0.6f))
                 )
             }
             Spacer(Modifier.width(8.dp))
-            Text(strength.label, color = tone, fontSize = 9.sp, letterSpacing = 1.sp)
+            Text(
+                strength.label, color = tone, fontSize = 10.sp, letterSpacing = 1.5.sp,
+                fontFamily = CinzelFamily, fontWeight = FontWeight.Bold
+            )
         }
 
         // Warn about reuse at the moment of creation, not weeks later in an audit.
@@ -250,7 +275,7 @@ fun LoginEditor(
             Text(
                 "⚠ Already used for ${duplicate.joinToString(", ") { it.siteName }}",
                 color = ExpenseRed,
-                fontSize = 11.sp
+                fontSize = 13.sp
             )
         }
     }
