@@ -176,7 +176,7 @@ private fun ChronicleReader(doc: ChronicleEntity, state: AppState, onEdit: () ->
                     color = GoldIce,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Serif
+                    fontFamily = CinzelFamily
                 )
                 Text(
                     listOfNotNull(

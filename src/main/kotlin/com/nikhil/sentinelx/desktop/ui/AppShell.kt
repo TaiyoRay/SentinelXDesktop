@@ -163,7 +163,7 @@ private fun Sidebar(state: AppState) {
                     color = GoldTarnished,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = CinzelFamily,
                     letterSpacing = 2.sp
                 )
                 Text("DESKTOP", color = TextMuted, fontSize = 8.sp, letterSpacing = 3.sp)
@@ -294,7 +294,7 @@ private fun OverviewPane(state: AppState) {
             color = GoldTarnished,
             fontSize = 26.sp,
             fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Serif,
+            fontFamily = CinzelFamily,
             letterSpacing = 3.sp
         )
         Text("VAULT CONTENTS", color = TextMuted, fontSize = 9.sp, letterSpacing = 3.sp)
@@ -649,7 +649,7 @@ private fun PlaceholderPane(section: Section) {
                 color = TextSubtle,
                 fontSize = 16.sp,
                 letterSpacing = 4.sp,
-                fontFamily = FontFamily.Serif
+                fontFamily = CinzelFamily
             )
             Spacer(Modifier.height(6.dp))
             Text("Not built yet", color = TextMuted, fontSize = 11.sp)

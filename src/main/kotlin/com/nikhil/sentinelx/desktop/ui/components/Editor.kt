@@ -160,7 +160,7 @@ private fun EditorSurface(
                     color = if (lit) GoldTarnished else GoldDark,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Serif,
+                    fontFamily = CinzelFamily,
                     letterSpacing = 2.sp
                 )
                 if (panel != null) {

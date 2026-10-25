@@ -166,7 +166,7 @@ private fun ArtifactDetail(artifact: ArtifactEntity, state: AppState, onEdit: ()
             color = GoldIce,
             fontSize = 24.sp,
             fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Serif
+            fontFamily = CinzelFamily
         )
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

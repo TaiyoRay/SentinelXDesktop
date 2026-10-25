@@ -176,7 +176,7 @@ private fun SiteRow(
             Text(
                 site.take(1).uppercase(),
                 color = accent, fontSize = 15.sp,
-                fontWeight = FontWeight.Black, fontFamily = FontFamily.Serif
+                fontWeight = FontWeight.Black, fontFamily = CinzelFamily
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -240,7 +240,7 @@ private fun SiteDetail(
                     Text(
                         site.take(1).uppercase(),
                         color = accent, fontSize = 24.sp,
-                        fontWeight = FontWeight.Black, fontFamily = FontFamily.Serif
+                        fontWeight = FontWeight.Black, fontFamily = CinzelFamily
                     )
                 }
                 Spacer(Modifier.width(16.dp))
@@ -248,7 +248,7 @@ private fun SiteDetail(
                     Text(
                         site,
                         color = GoldIce, fontSize = 24.sp,
-                        fontWeight = FontWeight.Black, fontFamily = FontFamily.Serif
+                        fontWeight = FontWeight.Black, fontFamily = CinzelFamily
                     )
                     Text(
                         "${entries.size} ACCOUNT${if (entries.size == 1) "" else "S"}",

@@ -78,7 +78,7 @@ private fun FillApprovalDialog(
             Text(
                 "AUTOFILL REQUEST",
                 color = CyanGlow, fontSize = 15.sp,
-                fontWeight = FontWeight.Black, fontFamily = FontFamily.Serif, letterSpacing = 2.sp
+                fontWeight = FontWeight.Black, fontFamily = CinzelFamily, letterSpacing = 2.sp
             )
             Spacer(Modifier.height(14.dp))
             Text(
@@ -150,7 +150,7 @@ private fun CaptureConfirmDialog(req: BridgeCaptureRequest) {
             Text(
                 "SEAL THIS LOGIN?",
                 color = GoldTarnished, fontSize = 16.sp,
-                fontWeight = FontWeight.Black, fontFamily = FontFamily.Serif, letterSpacing = 2.sp
+                fontWeight = FontWeight.Black, fontFamily = CinzelFamily, letterSpacing = 2.sp
             )
             Spacer(Modifier.height(4.dp))
             Text("Captured from ${req.domain}", color = TextMuted, fontSize = 11.sp)

@@ -1,6 +1,7 @@
 package com.nikhil.sentinelx.desktop
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
@@ -9,7 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -50,6 +55,7 @@ private fun runApp() = application {
         val state = remember { AppState() }
 
         MaterialTheme(
+            typography = ObsidianTypography,
             colorScheme = darkColorScheme(
                 primary = GoldTarnished,
                 secondary = CyanGlow,
@@ -62,22 +68,24 @@ private fun runApp() = application {
             )
         ) {
             Box(Modifier.fillMaxSize().background(BackgroundDeep)) {
-                // Crossfade between the gate and the shell rather than swapping
-                // instantly — the unlock is slow enough (Argon2id) that a hard cut
-                // reads as a glitch.
+                // The gate stays up after the key derives, until its flash has played;
+                // then the shell appears under SealCurtain, which redraws the gate's
+                // final frame and splits it to the window edges (Obsidian Court).
+                // Locking fades back to the gate.
+                var gateOpen by remember { mutableStateOf(!state.locked) }
+                var curtain by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(state.locked) { if (state.locked) { gateOpen = false; curtain = null } }
+
                 AnimatedVisibility(
-                    visible = state.locked,
+                    visible = !gateOpen,
                     enter = fadeIn(tween(400)),
-                    exit = fadeOut(tween(400))
+                    exit = ExitTransition.None
                 ) {
-                    UnlockScreen(state) { /* state.locked drives the switch */ }
+                    UnlockScreen(state) { subtitle -> curtain = subtitle; gateOpen = true }
                 }
-                AnimatedVisibility(
-                    visible = !state.locked,
-                    enter = fadeIn(tween(500)),
-                    exit = fadeOut(tween(250))
-                ) {
+                if (gateOpen && !state.locked) {
                     AppShell(state)
+                    curtain?.let { SealCurtain(subtitle = it, onOpened = { curtain = null }) }
                 }
 
                 // Mounted above the shell so a browser fill/capture request floats

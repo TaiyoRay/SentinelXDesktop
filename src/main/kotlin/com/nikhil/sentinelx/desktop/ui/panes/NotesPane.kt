@@ -1156,7 +1156,7 @@ private fun NoteReader(state: AppState, note: ProphecyEntity, onEdit: () -> Unit
                     color = GoldIce,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Serif
+                    fontFamily = CinzelFamily
                 )
                 Text(
                     listOfNotNull(

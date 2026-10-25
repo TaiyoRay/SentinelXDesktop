@@ -67,7 +67,7 @@ fun PaneHeader(title: String, subtitle: String, trailing: @Composable RowScope.(
                         brush = Brush.horizontalGradient(listOf(GoldIce, GoldTarnished, GoldDark)),
                         fontSize = 27.sp,
                         fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Serif,
+                        fontFamily = CinzelFamily,
                         letterSpacing = 4.sp
                     )
                 )
