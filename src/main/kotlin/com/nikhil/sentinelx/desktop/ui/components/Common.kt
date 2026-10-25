@@ -64,15 +64,15 @@ fun PaneHeader(title: String, subtitle: String, trailing: @Composable RowScope.(
                     // Gradient fill on the display type — the single cheapest thing
                     // that makes a heading look crafted rather than defaulted.
                     style = TextStyle(
-                        brush = Brush.horizontalGradient(listOf(GoldIce, GoldTarnished, GoldDark)),
-                        fontSize = 27.sp,
-                        fontWeight = FontWeight.Black,
+                        brush = GoldInscription,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         fontFamily = CinzelFamily,
                         letterSpacing = 4.sp
                     )
                 )
                 Spacer(Modifier.height(2.dp))
-                Text(subtitle.uppercase(), color = TextMuted, fontSize = 9.sp, letterSpacing = 3.sp)
+                Text(subtitle.uppercase(), color = TextSubtle, fontSize = 10.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
             }
             Spacer(Modifier.weight(1f))
             trailing()
@@ -107,21 +107,25 @@ fun SearchField(
         leadingIcon = {
             Icon(Icons.Default.Search, null, tint = TextMuted, modifier = Modifier.size(16.dp))
         },
-        placeholder = { Text(placeholder, color = TextMuted, fontSize = 12.sp) },
-        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
+        placeholder = { Text(placeholder, color = TextMuted, fontSize = 14.sp) },
+        textStyle = TextStyle(fontFamily = CormorantFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = CyanGlow.copy(0.6f),
-            unfocusedBorderColor = GoldDark.copy(0.22f),
+            focusedBorderColor = GoldTarnished.copy(0.7f),
+            unfocusedBorderColor = GoldDark.copy(0.25f),
             focusedTextColor = TextParchment,
             unfocusedTextColor = TextParchment,
-            cursorColor = CyanGlow,
-            focusedContainerColor = SurfaceGem,
-            unfocusedContainerColor = SurfaceStone
+            cursorColor = MoltenGold,
+            focusedContainerColor = ObsidianGlassTop,
+            unfocusedContainerColor = ObsidianGlassBottom
         )
     )
 }
 
-/** Elevated card with a gradient border, matching the phone's SurfaceGem language. */
+/**
+ * The pane card, Obsidian Court edition: black glass at 160° with a molten edge
+ * lapping its border (the rest of the border takes the card's accent). The accent
+ * stripe on the left stays — it is how a pane tells its sections apart.
+ */
 @Composable
 fun GemCard(
     accent: Color = GoldTarnished,
@@ -133,14 +137,8 @@ fun GemCard(
     Box(
         modifier
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(SurfaceGem, SurfaceStone, BackgroundDeep)))
-            .border(
-                width = 1.dp,
-                // Gradient border rather than a flat one: it catches the eye along
-                // the top edge and recedes at the bottom, which reads as lit.
-                brush = Brush.verticalGradient(listOf(accent.copy(0.35f), accent.copy(0.06f))),
-                shape = shape
-            )
+            .background(Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom)))
+            .moltenEdge(16.dp, rest = accent.copy(0.18f), offset = (accent.hashCode() and 0xff) / 255f)
     ) {
         if (stripe) {
             // matchParentSize, not fillMaxHeight on the stripe directly.
@@ -215,7 +213,7 @@ fun Pill(text: String, color: Color) {
             .border(1.dp, color.copy(0.3f), CircleShape)
             .padding(horizontal = 9.dp, vertical = 3.dp)
     ) {
-        Text(text, color = color, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Text(text, color = color, fontSize = 9.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
     }
 }
 
@@ -232,8 +230,8 @@ fun Modifier.rowSurface(selected: Boolean): Modifier {
     val hovered by interaction.collectIsHoveredAsState()
     val tint by animateColorAsState(
         when {
-            selected -> GoldDim.copy(0.34f)
-            hovered -> SurfaceGem.copy(0.55f)
+            selected -> GoldDim.copy(0.38f)
+            hovered -> GoldDim.copy(0.16f)
             else -> Color.Transparent
         },
         tween(140),
@@ -267,9 +265,9 @@ fun EmptyState(glyph: String, title: String, hint: String) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(glyph, color = GoldDark.copy(0.35f), fontSize = 48.sp)
             Spacer(Modifier.height(14.dp))
-            Text(title, color = TextSubtle, fontSize = 14.sp, letterSpacing = 2.sp)
+            Text(title, color = TextSubtle, fontSize = 14.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
             Spacer(Modifier.height(6.dp))
-            Text(hint, color = TextMuted, fontSize = 11.sp)
+            Text(hint, color = TextMuted, fontSize = 14.sp)
         }
     }
 }
