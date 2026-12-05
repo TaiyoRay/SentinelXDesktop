@@ -17,6 +17,15 @@ That format is the only coupling between the two programs.
 | Unlock | Master password — no Keystore, no biometrics |
 | Scope | Everything except camera scanning; images attach from disk |
 
+## Sentinel Cloud is a different app
+
+Cloud sync was built here first (as an unreleased 1.10.0) and taken straight back out
+before it was ever pushed: Ray decided SentinelX and Sentinel Cloud are two different things. **SentinelX
+stays fully offline — do not add network code, a Cloud tab or the `uid` field here.**
+Sentinel Cloud lives at `~/AndroidStudioProjects/SentinelCloud` (repo `TaiyoRay/SentinelCloud`, server in
+`cloud-server/`, design in `docs/CLOUD.md`). Records move between the two only by
+Migration Seal. Its `core/format/VaultMerge.kt` must stay byte-identical with this one.
+
 ## Environment
 
 - **System OpenJDK 21 at `/usr/lib/jvm/java-21-openjdk-amd64`.** `JAVA_HOME` (`~/.bashrc`,
