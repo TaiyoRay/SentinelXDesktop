@@ -106,7 +106,7 @@ jobs:
   # release job that waits on this one. Re-add an Intel leg only if an actual Intel-Mac
   # user needs it; an arm64 .dmg cannot run on Intel, so it isn't a substitute.
   macos:
-    runs-on: macos-14   # Apple Silicon (arm64)
+    runs-on: macos-15   # Apple Silicon (arm64). macos-14 was retired ("not supported") in Dec 2026
     steps:
       - uses: actions/checkout@v4
 
