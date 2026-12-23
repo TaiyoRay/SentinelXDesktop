@@ -191,8 +191,8 @@ data class ChronicleEntity(
  *
  * The v8 fields are all nullable or defaulted primitives, so a pre-v8 archive
  * degrades to safe defaults and a v8 archive read by an old build simply drops them.
- * `title` is the note's identity (the phone's unique index and the merge key); the
- * editor blocks duplicates before save for the same reason the phone does.
+ * A note's identity is its title *in its folder* ([FolderTree.noteKey]), which is the
+ * merge key; the editor blocks a second one with the same title in the same folder.
  *
  * For checklist notes, [checkItems] is authoritative and [content] is a plain-text
  * mirror regenerated on every save ([itemsToText]) — it is what search, copy and
@@ -214,7 +214,7 @@ data class ProphecyEntity(
     val colorHex: String? = null,
     /** JSON array of checklist items, e.g. `[{"text":"Milk","done":false}]`. */
     val checkItems: String? = null,
-    /** Free-text folder name. A filter tag, not a second table — the `book` pattern. */
+    /** The folder's full path, "Work › Clients" for a sub-folder. See [FolderTree]. */
     val folder: String? = null
 )
 
@@ -385,7 +385,8 @@ fun MasterBackup.referencedImages(): Set<String> = buildSet {
  * autoincrements Room reassigns on restore, while the name is already the folder's
  * merge identity (the same reason ledger rows follow their account by name). Renaming
  * a folder therefore MUST rename every member note's `folder` field in the same
- * operation; `AppState.renameFolder` is the only place that does it correctly here.
+ * operation; [FolderTree] works that out and `AppState` writes it in one go. A
+ * sub-folder's name is its full path, and a lock covers the folders inside it too.
  *
  * ## What the lock actually is
  *
@@ -430,7 +431,7 @@ fun FolderEntity.hasPasscode(): Boolean = !passcodeHash.isNullOrBlank() && !pass
  * folder — matching `VaultMerge.norm()`. The stored spelling is whatever the folder
  * record (or first note) used; save paths snap notes onto that spelling.
  */
-fun folderKey(name: String?): String? = name?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
+fun folderKey(name: String?): String? = FolderTree.canonical(name)?.lowercase()
 
 // Passcode gate. Deliberately a single salted SHA-256, not a KDF: this hash gates the
 // UI of an already-encrypted vault. An attacker who can read the hash is holding the

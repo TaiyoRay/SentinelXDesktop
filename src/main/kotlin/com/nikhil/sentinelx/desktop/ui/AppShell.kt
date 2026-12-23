@@ -36,7 +36,7 @@ import com.nikhil.sentinelx.desktop.core.format.CashBankHandoff
 import com.nikhil.sentinelx.desktop.core.format.HANDOFF_APP_NAME
 import com.nikhil.sentinelx.desktop.core.format.SxvArchive
 import com.nikhil.sentinelx.desktop.core.format.slipFilenames
-import com.nikhil.sentinelx.desktop.core.format.folderKey
+import com.nikhil.sentinelx.desktop.core.format.FolderTree
 import com.nikhil.sentinelx.desktop.core.format.isOverdue
 import com.nikhil.sentinelx.desktop.core.format.isPaid
 import com.nikhil.sentinelx.desktop.core.format.todayBusinessDate
@@ -121,12 +121,7 @@ fun AppShell(state: AppState) {
         // Sealed folders' notes stay out of the index entirely; unsealing one
         // (state.unlockedFolders) folds them back in.
         val index = remember(state.backup, state.unlockedFolders) {
-            val sealed = state.backup.noteFolders
-                .filter { it.isLocked }
-                .mapNotNull { folderKey(it.name) }
-                .filterNot { it in state.unlockedFolders }
-                .toSet()
-            buildIndex(state.backup, sealed)
+            buildIndex(state.backup, FolderTree.closedKeys(state.backup.noteFolders, state.unlockedFolders))
         }
         CommandPalette(
             index = index,

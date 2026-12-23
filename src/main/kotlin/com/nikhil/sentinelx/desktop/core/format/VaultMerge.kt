@@ -314,6 +314,11 @@ object VaultMerge {
      * spelling, keeping "work" and "Work" one folder. Merging the two lists
      * independently would silently do both wrong things.
      *
+     * Sub-folders have the same problem one level up: "Work › Clients" is covered by
+     * the lock on "Work", so when "Work" lands as "Work (imported)" the sub-folder has
+     * to go with it. Folders therefore merge a depth at a time, parents first, each
+     * level renamed after its parents before it is compared with anything.
+     *
      * Notes whose folder has no record on either side (implicit folders, and every
      * pre-v9 archive) pass through untouched.
      */
@@ -322,34 +327,46 @@ object VaultMerge {
         incoming: MasterBackup,
         policy: DuplicatePolicy
     ): NotesMerge {
-        val folderResult = reconcile(
-            VaultSection.NOTES, current.noteFolders, incoming.noteFolders, policy,
-            identity = { norm(it.name) },
-            fingerprint = {
-                join(it.name, it.colorHex, it.glyph, it.isLocked, it.passcodeHash, it.passcodeSalt)
-            },
-            rename = { folder, n -> folder.copy(name = mark(folder.name, n)) }
-        )
+        var folders = current.noteFolders
+        // Folder identity as the incoming side knows it → the name it is stored under.
+        // Starts as the canonical spelling of every folder that already has a record.
+        val landed = HashMap<String, String>()
+        folders.forEach { landed.putIfAbsent(norm(it.name), it.name) }
+        val folderStats = ArrayList<SectionStats>()
 
-        val folders = folderResult.merged
-        // Canonical spelling for every folder identity that has a record.
-        val displayByIdentity = HashMap<String, String>()
-        folders.forEach { displayByIdentity.putIfAbsent(norm(it.name), it.name) }
-
-        // Identity the incoming folder arrived under → identity it was stored under.
-        val landedAs = folderResult.renamed
-        val remapped = incoming.prophecies.map { note ->
-            val key = norm(note.folder)
-            if (key.isEmpty()) note
-            else {
-                val landed = landedAs[key] ?: key
-                note.copy(folder = displayByIdentity[landed] ?: note.folder)
+        incoming.noteFolders.groupBy { FolderTree.depth(it.name) }.toSortedMap().values.forEach { level ->
+            val arriving = level.map { folder ->
+                val parent = FolderTree.parent(folder.name) ?: return@map folder
+                folder.copy(name = FolderTree.child(FolderTree.follow(parent, landed), FolderTree.leaf(folder.name)))
             }
+            val result = reconcile(
+                VaultSection.NOTES, folders, arriving, policy,
+                identity = { norm(it.name) },
+                fingerprint = {
+                    join(it.name, it.colorHex, it.glyph, it.isLocked, it.passcodeHash, it.passcodeSalt)
+                },
+                rename = { folder, n -> folder.copy(name = mark(folder.name, n)) }
+            )
+            folders = result.merged
+            folderStats += result.stats
+
+            val stored = HashMap<String, String>()
+            folders.forEach { stored.putIfAbsent(norm(it.name), it.name) }
+            level.forEachIndexed { i, original ->
+                val key = norm(arriving[i].name)
+                stored[result.renamed[key] ?: key]?.let { landed[norm(original.name)] = it }
+            }
+        }
+
+        val remapped = incoming.prophecies.map { note ->
+            if (norm(note.folder).isEmpty()) note
+            else note.copy(folder = FolderTree.follow(note.folder!!, landed))
         }
 
         val noteResult = reconcile(
             VaultSection.NOTES, current.prophecies, remapped, policy,
-            identity = { norm(it.title) },
+            // The title in its folder: "Bills" in Work and "Bills" in Home are two notes.
+            identity = { FolderTree.noteKey(it) },
             // noteType() rather than the raw field: the two apps' Gson defaults
             // differ for an absent `type` (null here, "TEXT" on the JVM's no-arg
             // constructor), and the normalised accessor keeps the same archive
@@ -371,9 +388,9 @@ object VaultMerge {
                 section = VaultSection.NOTES,
                 existing = current.prophecies.size + current.noteFolders.size,
                 incoming = incoming.prophecies.size + incoming.noteFolders.size,
-                fresh = folderResult.stats.fresh + noteResult.stats.fresh,
-                identical = folderResult.stats.identical + noteResult.stats.identical,
-                conflicting = folderResult.stats.conflicting + noteResult.stats.conflicting
+                fresh = folderStats.sumOf { it.fresh } + noteResult.stats.fresh,
+                identical = folderStats.sumOf { it.identical } + noteResult.stats.identical,
+                conflicting = folderStats.sumOf { it.conflicting } + noteResult.stats.conflicting
             )
         )
     }

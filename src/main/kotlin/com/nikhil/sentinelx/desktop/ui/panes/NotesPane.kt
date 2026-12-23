@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Settings
@@ -110,19 +111,8 @@ private const val LIT_FOLDER_TILES = 4
 private val dateFormat = SimpleDateFormat("d MMM yyyy", Locale.getDefault())
 private val sortModes = listOf("RECENT", "TITLE", "SIGIL")
 
-/** One folder as the pane sees it — a record, or implicit through its notes' strings. */
-private data class FolderRowData(
-    val record: FolderEntity?,
-    val name: String,
-    val key: String,
-    val count: Int,
-    val locked: Boolean,
-    val sealed: Boolean,
-    val glyph: String,
-    val colorHex: String?
-) {
-    fun entity(): FolderEntity = record ?: FolderEntity(name = name)
-}
+/** One folder as the pane sees it. The tree, the counts and the seals are worked out there. */
+private typealias FolderRowData = FolderNode
 
 @Composable
 fun NotesPane(state: AppState) {
@@ -146,30 +136,18 @@ fun NotesPane(state: AppState) {
     val unlockedFolders = state.unlockedFolders
 
     val folders = remember(notes, state.backup.noteFolders, unlockedFolders) {
-        val active = notes.filter { !it.isArchived }
-        val countByKey = active.mapNotNull { folderKey(it.folder) }.groupingBy { it }.eachCount()
-        val views = LinkedHashMap<String, FolderRowData>()
-        state.backup.noteFolders.forEach { rec ->
-            val key = folderKey(rec.name) ?: return@forEach
-            views[key] = FolderRowData(
-                rec, rec.name, key, countByKey[key] ?: 0,
-                rec.isLocked, rec.isLocked && key !in unlockedFolders,
-                rec.displayGlyph(), rec.colorHex
-            )
-        }
-        active.forEach { note ->
-            val name = note.folderName() ?: return@forEach
-            val key = folderKey(name) ?: return@forEach
-            if (key !in views) {
-                views[key] = FolderRowData(null, name, key, countByKey[key] ?: 0, false, false, NoteFolders.DEFAULT_GLYPH, null)
-            }
-        }
-        views.values.sortedBy { it.name.lowercase() }
+        FolderTree.build(state.backup.noteFolders, notes.filter { !it.isArchived }, unlockedFolders)
     }
-    val sealedKeys = remember(folders) { folders.filter { it.sealed }.map { it.key }.toSet() }
-    val openFolder = folders.firstOrNull { it.key == openFolderKey }
-    LaunchedEffect(folders.map { it.key }) {
-        if (openFolderKey != null && openFolder == null) openFolderKey = null
+    val sealedKeys = remember(state.backup.noteFolders, unlockedFolders) {
+        FolderTree.closedKeys(state.backup.noteFolders, unlockedFolders)
+    }
+    val openFolder = folders.firstOrNull { it.key == openFolderKey && !it.sealed && !it.hidden }
+    // The folders on show: those at the top, or those directly inside the open one.
+    val shelf = folders.filter { it.parentKey == openFolder?.key }
+    // A folder that vanished or re-sealed closes, back to the nearest open one around it.
+    LaunchedEffect(folders.map { Triple(it.key, it.sealed, it.hidden) }) {
+        val open = folders.filter { !it.sealed && !it.hidden }.map { it.key }.toSet()
+        while (openFolderKey != null && openFolderKey !in open) openFolderKey = FolderTree.parent(openFolderKey)
     }
     LaunchedEffect(openFolderKey, showArchive) { selection = setOf() }
 
@@ -186,12 +164,14 @@ fun NotesPane(state: AppState) {
     val searching = query.isNotBlank()
     val listed: List<ProphecyEntity> = remember(notes, sealedKeys, query, showArchive, openFolderKey, sortIndex) {
         val visible = notes.filter {
-            it.isArchived == showArchive && folderKey(it.folder) !in sealedKeys
+            it.isArchived == showArchive && FolderTree.gate(it.folder, sealedKeys) == null
         }
         sort(
             when {
-                openFolder != null -> notes.filter {
-                    !it.isArchived && folderKey(it.folder) == openFolder.key && it.matchesQuery(query)
+                // A search in here reaches into the folders inside; browsing shows only its own.
+                openFolder != null -> visible.filter {
+                    (folderKey(it.folder) == openFolder.key ||
+                        (searching && FolderTree.isInside(it.folder, openFolder.name))) && it.matchesQuery(query)
                 }
                 searching || showArchive -> visible.filter { it.matchesQuery(query) }
                 // Home: pinned from anywhere unsealed, plus the unfiled notes.
@@ -203,12 +183,14 @@ fun NotesPane(state: AppState) {
     // Sealed folders whose hidden notes match the current search — surfaced as one
     // row each, so the seal hides the contents without lying about them.
     val sealedMatches = remember(folders, notes, query, showArchive, openFolderKey) {
-        if (openFolderKey != null || (!searching && !showArchive)) emptyList()
-        else folders.filter { it.sealed }.mapNotNull { view ->
-            val hidden = notes.count {
-                it.isArchived == showArchive && folderKey(it.folder) == view.key && it.matchesQuery(query)
-            }
-            if (hidden > 0) view to hidden else null
+        if (!searching && !showArchive) emptyList()
+        else {
+            // Counted against the outermost seal: a folder inside it is not even named.
+            val hidden = notes.filter {
+                it.isArchived == showArchive && it.matchesQuery(query) &&
+                    (openFolder == null || FolderTree.isInside(it.folder, openFolder.name))
+            }.mapNotNull { FolderTree.gate(it.folder, sealedKeys) }.groupingBy { it }.eachCount()
+            folders.mapNotNull { view -> hidden[view.key]?.let { view to it } }
         }
     }
 
@@ -225,7 +207,7 @@ fun NotesPane(state: AppState) {
         Column(Modifier.fillMaxSize()) {
             PaneHeader(
                 "Notes",
-                "${notes.count { !it.isArchived }} entries · ${folders.size} folders" +
+                "${notes.count { !it.isArchived }} entries · ${folders.count { !it.hidden }} folders" +
                     (notes.count { it.isArchived }.takeIf { it > 0 }?.let { " · $it archived" } ?: "")
             ) { TransferActions(state, Section.NOTES) }
 
@@ -272,7 +254,7 @@ fun NotesPane(state: AppState) {
 
                     Spacer(Modifier.height(8.dp))
 
-                    val showFolderSection = openFolder == null && !showArchive && !searching
+                    val showFolderSection = !showArchive && !searching
 
                     if (openFolder != null) {
                         // ── Open folder banner ─────────────────────────────
@@ -300,19 +282,27 @@ fun NotesPane(state: AppState) {
                                     "←", color = TextSubtle, fontSize = 15.sp,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(7.dp))
-                                        .clickable { openFolderKey = null }
+                                        .clickable { openFolderKey = openFolder.parentKey }
                                         .padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(openFolder.glyph, color = accent, fontSize = 16.sp)
                                 Spacer(Modifier.width(9.dp))
-                                Text(
-                                    openFolder.name,
-                                    color = GoldIce, fontSize = 13.sp, fontFamily = CinzelFamily,
-                                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    // Where it sits, so two called "Bills" can be told apart.
+                                    openFolder.parent?.let {
+                                        Text(
+                                            "$it ›", color = TextSubtle, fontSize = 11.sp,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        openFolder.leaf,
+                                        color = GoldIce, fontSize = 13.sp, fontFamily = CinzelFamily,
+                                        fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Box(
                                     Modifier
                                         .clip(RoundedCornerShape(7.dp))
@@ -342,7 +332,10 @@ fun NotesPane(state: AppState) {
                         Spacer(Modifier.height(8.dp))
                     }
 
-                    if (listed.isEmpty() && sealedMatches.isEmpty() && !(showFolderSection && folders.isNotEmpty())) {
+                    if (listed.isEmpty() && sealedMatches.isEmpty() && !(showFolderSection && shelf.isNotEmpty())) {
+                        if (openFolder != null && !searching) {
+                            NewFolderTile("NEW SUB-FOLDER", compact = true, modifier = Modifier.fillMaxWidth()) { showNewFolder = true }
+                        }
                         EmptyState(
                             "ᚱ",
                             when {
@@ -362,17 +355,20 @@ fun NotesPane(state: AppState) {
                         val pinnedCount = listed.count { it.isPinned }
                         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                             if (showFolderSection) {
-                                item(key = "tag-folders") { ListSectionTag("FOLDERS", GoldTarnished) }
+                                if (openFolder == null || shelf.isNotEmpty()) item(key = "tag-folders") {
+                                    ListSectionTag(if (openFolder == null) "FOLDERS" else "SUB-FOLDERS", GoldTarnished)
+                                }
+                                val newLabel = if (openFolder == null) "NEW FOLDER" else "NEW SUB-FOLDER"
                                 // Folder tiles two abreast; the "new folder" slot closes the
                                 // grid (null). Each row is keyed by its first folder — unique,
                                 // since folder keys are — and the lone new-folder row has its
                                 // own key outside the "folders:" namespace.
-                                val cells: List<FolderRowData?> = folders + listOf(null)
+                                val cells: List<FolderRowData?> = shelf + listOf(null)
                                 cells.chunked(2).forEachIndexed { rowIndex, pair ->
                                     val first = pair.first()
                                     item(key = if (first == null) "folder-new" else "folders:${first.key}") {
                                         if (first == null) {
-                                            NewFolderTile(compact = true, modifier = Modifier.fillMaxWidth()) { showNewFolder = true }
+                                            NewFolderTile(newLabel, compact = true, modifier = Modifier.fillMaxWidth()) { showNewFolder = true }
                                         } else {
                                             Row(
                                                 Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -380,7 +376,7 @@ fun NotesPane(state: AppState) {
                                             ) {
                                                 pair.forEachIndexed { col, view ->
                                                     if (view == null) {
-                                                        NewFolderTile(compact = false, modifier = Modifier.weight(1f)) { showNewFolder = true }
+                                                        NewFolderTile(newLabel, compact = false, modifier = Modifier.weight(1f)) { showNewFolder = true }
                                                     } else {
                                                         FolderTile(
                                                             view = view,
@@ -436,12 +432,14 @@ fun NotesPane(state: AppState) {
                                     if (index == pinnedCount) {
                                         ListSectionTag(if (pinnedCount > 0) "LOOSE NOTES" else "NOTES", TextSubtle)
                                     }
+                                } else if (showFolderSection && shelf.isNotEmpty() && index == 0) {
+                                    ListSectionTag("NOTES", TextSubtle)
                                 }
                                 NoteRow(
                                     note = note,
                                     selected = note.id == selectedId,
                                     marked = if (selectMode) note.id in selection else null,
-                                    showFolder = openFolder == null
+                                    showFolder = openFolder?.key != folderKey(note.folder)
                                 ) {
                                     if (selectMode) {
                                         selection = if (note.id in selection) selection - note.id else selection + note.id
@@ -537,13 +535,17 @@ fun NotesPane(state: AppState) {
             )
         }
 
+        // A folder can go into any that is open to you, except itself and its own inside.
+        val homes = folders.filter { !it.sealed && !it.hidden }
+
         settingsFor?.let { view ->
             FolderSettingsDialog(
                 folder = view,
-                takenNames = folders.filter { it.key != view.key }.map { it.name },
+                homes = homes.filter { it.key != view.key && !FolderTree.isInside(it.name, view.name) },
+                takenKeys = folders.map { it.key }.toSet() - view.key,
                 onApply = { newName, glyph, colorHex ->
                     val styled = view.entity().copy(glyph = glyph, colorHex = colorHex)
-                    if (newName.trim() != view.name && newName.isNotBlank()) {
+                    if (newName != view.name && newName.isNotBlank()) {
                         state.renameFolder(styled, newName)
                         if (openFolderKey == view.key) openFolderKey = folderKey(newName)
                     } else {
@@ -553,7 +555,7 @@ fun NotesPane(state: AppState) {
                 },
                 onDelete = {
                     state.deleteFolder(view.entity())
-                    if (openFolderKey == view.key) openFolderKey = null
+                    if (openFolderKey == view.key) openFolderKey = view.parentKey
                     settingsFor = null
                 },
                 onDismiss = { settingsFor = null }
@@ -562,7 +564,9 @@ fun NotesPane(state: AppState) {
 
         if (showNewFolder) {
             NewFolderDialog(
-                takenNames = folders.map { it.name },
+                homes = homes,
+                startIn = openFolder?.name,
+                takenKeys = folders.map { it.key }.toSet(),
                 onCreate = { name, glyph, colorHex ->
                     state.saveFolder(FolderEntity(name = name, glyph = glyph, colorHex = colorHex))
                     showNewFolder = false
@@ -573,7 +577,8 @@ fun NotesPane(state: AppState) {
 
         if (showMovePicker) {
             MoveNotesDialog(
-                folders = folders,
+                folders = folders.filter { !it.hidden },
+                inside = openFolder,
                 count = selection.size,
                 onPick = { folderName ->
                     state.moveNotesToFolder(selection, folderName)
@@ -728,6 +733,18 @@ private fun FolderTile(
                     Text(view.glyph, color = accent, fontSize = 13.sp)
                 }
                 Spacer(Modifier.weight(1f))
+                if (view.children > 0 && !view.sealed) {
+                    Icon(
+                        Icons.Default.Folder, contentDescription = null,
+                        tint = accent.copy(0.75f), modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(Modifier.width(3.dp))
+                    Text(
+                        "${view.children}", color = accent.copy(0.9f), fontSize = 10.sp,
+                        fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.width(5.dp))
+                }
                 if (view.locked) {
                     Icon(
                         Icons.Default.Lock, contentDescription = null,
@@ -746,7 +763,7 @@ private fun FolderTile(
             }
             Spacer(Modifier.weight(1f))
             Text(
-                view.name,
+                view.leaf,
                 color = TextParchment, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
@@ -763,7 +780,7 @@ private fun FolderTile(
 
 /** The empty slot that closes the folder grid — or a slim bar when it sits alone. */
 @Composable
-private fun NewFolderTile(compact: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun NewFolderTile(label: String, compact: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(if (compact) 12.dp else 14.dp)
     Box(
         modifier
@@ -780,7 +797,7 @@ private fun NewFolderTile(compact: Boolean, modifier: Modifier = Modifier, onCli
                 Text("+", color = GoldTarnished.copy(0.85f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "NEW FOLDER", color = GoldTarnished.copy(0.85f), fontSize = 10.sp,
+                    label, color = GoldTarnished.copy(0.85f), fontSize = 10.sp,
                     fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp
                 )
             }
@@ -789,7 +806,7 @@ private fun NewFolderTile(compact: Boolean, modifier: Modifier = Modifier, onCli
                 Text("+", color = GoldTarnished.copy(0.85f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "NEW FOLDER", color = GoldTarnished.copy(0.85f), fontSize = 10.sp,
+                    label, color = GoldTarnished.copy(0.85f), fontSize = 10.sp,
                     fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp
                 )
             }
@@ -1072,59 +1089,103 @@ private fun ColorRow(selected: String?, onSelect: (String?) -> Unit) {
     }
 }
 
+/** Which folder this one sits in — how a sub-folder is made, moved and brought back out. */
+@Composable
+private fun HomeRow(homes: List<FolderRowData>, selected: String?, onSelect: (String?) -> Unit) {
+    if (homes.isEmpty()) return
+    Text(
+        "INSIDE", color = GoldTarnished.copy(0.85f), fontSize = 10.sp,
+        fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp
+    )
+    Spacer(Modifier.height(6.dp))
+    // Wraps rather than scrolls: a mouse has no sideways swipe.
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(
+        Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        RailChip("NONE", selected == null, GoldTarnished) { onSelect(null) }
+        homes.forEach { home ->
+            RailChip(home.name, folderKey(selected) == home.key, GoldTarnished) { onSelect(home.name) }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+}
+
 @Composable
 private fun NewFolderDialog(
-    takenNames: List<String>,
+    homes: List<FolderRowData>,
+    /** The open folder, where a new one starts; null at the top. */
+    startIn: String?,
+    takenKeys: Set<String>,
     onCreate: (name: String, glyph: String, colorHex: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var glyph by remember { mutableStateOf(NoteFolders.DEFAULT_GLYPH) }
     var colorHex by remember { mutableStateOf<String?>(null) }
-    val clash = takenNames.any { it.trim().equals(name.trim(), true) } && name.isNotBlank()
+    var home by remember { mutableStateOf(startIn) }
+    val path = FolderTree.child(home, name)
+    val clash = folderKey(name) != null && folderKey(path) in takenKeys
 
-    DialogShell("NEW FOLDER", onDismiss = onDismiss) {
+    DialogShell(if (home == null) "NEW FOLDER" else "NEW SUB-FOLDER", onDismiss = onDismiss) {
         ShellField(name, { name = it }, "Folder name…")
         if (clash) {
             Spacer(Modifier.height(6.dp))
-            Text("A folder with this name already exists.", color = ExpenseRed, fontSize = 12.sp)
+            Text(
+                "A folder with this name already exists " + (home?.let { "in $it." } ?: "here."),
+                color = ExpenseRed, fontSize = 12.sp
+            )
         }
         Spacer(Modifier.height(12.dp))
+        HomeRow(homes, home) { home = it }
         GlyphRow(glyph, parseNoteColor(colorHex) ?: GoldTarnished) { glyph = it }
         Spacer(Modifier.height(10.dp))
         ColorRow(colorHex) { colorHex = it }
         Spacer(Modifier.height(16.dp))
-        ShellActions("CREATE", name.isNotBlank() && !clash, { onCreate(name.trim(), glyph, colorHex) }, onDismiss)
+        ShellActions("CREATE", folderKey(name) != null && !clash, { onCreate(path, glyph, colorHex) }, onDismiss)
     }
 }
 
 @Composable
 private fun FolderSettingsDialog(
     folder: FolderRowData,
-    takenNames: List<String>,
+    homes: List<FolderRowData>,
+    takenKeys: Set<String>,
+    /** The new name is the full path. */
     onApply: (newName: String, glyph: String, colorHex: String?) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var name by remember { mutableStateOf(folder.name) }
+    var name by remember { mutableStateOf(folder.leaf) }
+    var home by remember { mutableStateOf(folder.parent) }
     var glyph by remember { mutableStateOf(folder.glyph) }
     var colorHex by remember { mutableStateOf(folder.colorHex) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val clash = takenNames.any { it.trim().equals(name.trim(), true) } && name.isNotBlank()
+    val path = FolderTree.child(home, name)
+    val clash = folderKey(name) != null && folderKey(path) in takenKeys
 
     DialogShell("FOLDER SETTINGS", onDismiss = onDismiss) {
         ShellField(name, { name = it }, "Name")
         if (clash) {
             Spacer(Modifier.height(6.dp))
-            Text("Another folder already bears this name.", color = ExpenseRed, fontSize = 12.sp)
+            Text(
+                "Another folder already bears this name " + (home?.let { "in $it." } ?: "here."),
+                color = ExpenseRed, fontSize = 12.sp
+            )
         }
         Spacer(Modifier.height(12.dp))
+        HomeRow(homes, home) { home = it }
         GlyphRow(glyph, parseNoteColor(colorHex) ?: GoldTarnished) { glyph = it }
         Spacer(Modifier.height(10.dp))
         ColorRow(colorHex) { colorHex = it }
         Spacer(Modifier.height(14.dp))
         Text(
-            "DELETE FOLDER — its notes go loose, nothing is deleted",
+            "DELETE FOLDER — " + when {
+                folder.parent != null -> "what it holds moves up to ${folder.parent}"
+                folder.children > 0 -> "its notes and sub-folders come out"
+                else -> "its notes go loose"
+            } + ", nothing is deleted",
             color = ExpenseRed.copy(0.85f), fontSize = 10.sp, fontFamily = CinzelFamily,
             fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
             modifier = Modifier
@@ -1133,12 +1194,12 @@ private fun FolderSettingsDialog(
                 .padding(vertical = 6.dp)
         )
         Spacer(Modifier.height(10.dp))
-        ShellActions("APPLY", name.isNotBlank() && !clash, { onApply(name.trim(), glyph, colorHex) }, onDismiss)
+        ShellActions("APPLY", folderKey(name) != null && !clash, { onApply(path, glyph, colorHex) }, onDismiss)
     }
 
     if (confirmDelete) {
         ConfirmDelete(
-            itemName = "the folder \"${folder.name}\" (notes survive)",
+            itemName = "the folder \"${folder.leaf}\" (notes survive)",
             onConfirm = { confirmDelete = false; onDelete() },
             onDismiss = { confirmDelete = false }
         )
@@ -1295,6 +1356,8 @@ private fun CurtainDialog(folder: FolderRowData, onReveal: () -> Unit, onDismiss
 @Composable
 private fun MoveNotesDialog(
     folders: List<FolderRowData>,
+    /** The open folder: a new one typed here is made inside it. */
+    inside: FolderRowData?,
     count: Int,
     onPick: (String?) -> Unit,
     onDismiss: () -> Unit
@@ -1321,11 +1384,13 @@ private fun MoveNotesDialog(
                         .clip(RoundedCornerShape(9.dp))
                         .rowSurface(false)
                         .clickable { onPick(view.name) }
-                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                        // Sub-folders step in under their parent; the list is already in tree order.
+                        .padding(start = 8.dp + 18.dp * (view.depth - 1).coerceAtMost(6), end = 8.dp)
+                        .padding(vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(view.glyph, color = accent, fontSize = 14.sp, modifier = Modifier.width(24.dp))
-                    Text(view.name, color = TextParchment, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                    Text(view.leaf, color = TextParchment, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1)
                     if (view.locked) {
                         Icon(
                             Icons.Default.Lock, contentDescription = null,
@@ -1348,10 +1413,10 @@ private fun MoveNotesDialog(
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                ShellField(newName, { newName = it }, "…or a new folder")
+                ShellField(newName, { newName = it }, if (inside == null) "…or a new folder" else "…or a new sub-folder of ${inside.leaf}")
             }
             Spacer(Modifier.width(8.dp))
-            GoldShellButton("MOVE", newName.isNotBlank()) { onPick(newName.trim()) }
+            GoldShellButton("MOVE", newName.isNotBlank()) { onPick(FolderTree.child(inside?.name, newName)) }
         }
     }
 }

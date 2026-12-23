@@ -32,6 +32,7 @@ import com.nikhil.sentinelx.desktop.core.format.headline
 import com.nikhil.sentinelx.desktop.core.format.businessDateOf
 import com.nikhil.sentinelx.desktop.core.format.isPaid
 import com.nikhil.sentinelx.desktop.core.format.displayGlyph
+import com.nikhil.sentinelx.desktop.core.format.FolderTree
 import com.nikhil.sentinelx.desktop.core.format.folderKey
 import com.nikhil.sentinelx.desktop.core.format.folderName
 import com.nikhil.sentinelx.desktop.ui.Section
@@ -62,7 +63,7 @@ data class PaletteEntry(
  * [sealedFolders] are the locked folders not yet opened this session, as [folderKey]s.
  * Their notes are left out entirely — title included: hiding the contents while
  * indexing the names would leak exactly what the seal exists to hide. The folder
- * itself is still findable, marked sealed.
+ * itself is still findable, marked sealed — but not the folders inside it.
  */
 fun buildIndex(backup: MasterBackup, sealedFolders: Set<String> = emptySet()): List<PaletteEntry> = buildList {
     backup.logins.forEach {
@@ -72,6 +73,7 @@ fun buildIndex(backup: MasterBackup, sealedFolders: Set<String> = emptySet()): L
         add(PaletteEntry(it.label1.ifBlank { it.type }, "${it.type} · ${it.label2}", Section.CARDS, "ᚠ", GoldTarnished, it.label2, "number"))
     }
     backup.noteFolders.forEach { folder ->
+        if (FolderTree.gate(FolderTree.parent(folder.name), sealedFolders) != null) return@forEach
         val sealed = folderKey(folder.name) in sealedFolders
         add(
             PaletteEntry(
@@ -82,7 +84,7 @@ fun buildIndex(backup: MasterBackup, sealedFolders: Set<String> = emptySet()): L
         )
     }
     backup.prophecies.forEach {
-        if (folderKey(it.folder) in sealedFolders) return@forEach
+        if (FolderTree.gate(it.folder, sealedFolders) != null) return@forEach
         // A locked note's body stays out of the index — the palette echoes subtitles
         // straight onto the screen, which is exactly what the lock exists to prevent.
         val preview = when {

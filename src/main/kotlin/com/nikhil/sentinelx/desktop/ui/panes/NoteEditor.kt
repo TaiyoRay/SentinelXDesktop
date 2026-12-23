@@ -48,13 +48,10 @@ fun NoteEditor(
     val accent = parseNoteColor(colorHex) ?: sigilOf(sigil).color
     val words = remember(content) { content.split(Regex("\\s+")).count { it.isNotBlank() } }
 
-    // The title is the note's identity on both apps (unique index + merge key), and
-    // the phone's insert is REPLACE — an unguarded duplicate would silently destroy
-    // the other note there rather than fail.
-    val titleClash = remember(title, state.backup.prophecies) {
-        state.backup.prophecies.any {
-            it.title.trim().equals(title.trim(), ignoreCase = true) && it.id != existing?.id
-        } && title.isNotBlank()
+    // A note is its title in its folder, on every device: the same title is fine in
+    // another folder, but two in one could not be told apart by a merge.
+    val titleClash = remember(title, folderText, state.backup.prophecies) {
+        FolderTree.titleClash(title, folderText, existing, state.backup.prophecies) != null
     }
 
     EditorDialog(
@@ -89,8 +86,9 @@ fun NoteEditor(
 
         if (titleClash) {
             Text(
-                "⚠ A note with this title already exists. The title is the note's identity " +
-                    "on both apps — saving would silently overwrite the other one.",
+                "⚠ A note with this title is already " +
+                    (FolderTree.canonical(folderText)?.let { "in $it" } ?: "outside any folder") +
+                    ". Change the title, or pick another folder.",
                 color = ExpenseRed,
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
@@ -285,19 +283,19 @@ fun NoteEditor(
         // ── Folder ───────────────────────────────────────────────────────────
         EditorField(folderText, { folderText = it }, "Folder", placeholder = "No folder")
         // Existing folders as one-tap chips — picking beats spelling, and a typo
-        // here would quietly start a second folder. Records come first so an empty
-        // (note-less) folder is still offered.
-        val knownFolders = remember(state.backup.prophecies, state.backup.noteFolders) {
-            (state.backup.noteFolders.map { it.name } +
-                state.backup.prophecies.mapNotNull { it.folderName() })
-                .distinctBy { it.lowercase() }
-                .sortedWith(String.CASE_INSENSITIVE_ORDER)
+        // here would quietly start a second folder. Records count too, so an empty
+        // (note-less) folder is still offered. A folder inside a sealed one is left
+        // out: its name is sealed as well.
+        val knownFolders = remember(state.backup.prophecies, state.backup.noteFolders, state.unlockedFolders) {
+            val closed = FolderTree.closedKeys(state.backup.noteFolders, state.unlockedFolders)
+            FolderTree.allNames(state.backup.noteFolders, state.backup.prophecies)
+                .filter { FolderTree.gate(FolderTree.parent(it), closed) == null }
         }
         val folderSuggestions = remember(folderText, knownFolders) {
             knownFolders.filter {
                 !it.equals(folderText.trim(), true) &&
                     (folderText.isBlank() || it.contains(folderText.trim(), true))
-            }.take(6)
+            }.take(12)
         }
         if (folderSuggestions.isNotEmpty()) {
             Row(

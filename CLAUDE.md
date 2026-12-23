@@ -70,7 +70,8 @@ is the same code, byte for byte, apart from its package line and the mirror comm
 `diff` of the two is the check. The same merge run on the phone and on the desktop has to
 produce the same vault, so a change to one is a change to both. Note especially that
 record identity is **the unique index Room declares**, not the primary key: `id` is a
-per-device autoincrement and means nothing across machines.
+per-device autoincrement and means nothing across machines. Notes are the exception: no
+index, and the identity is `FolderTree.noteKey` (the title in its folder).
 
 ⚠️ **A full export must stay untagged.** `MasterBackup.sections` is null for a whole-vault
 archive and names its contents only for a scoped one, so pre-v8 builds keep reading full
@@ -158,6 +159,10 @@ Output is counts and integrity checks only — no field values — so it is safe
   command palette (titles included) until unsealed; unlocks are per-session and die
   with `lock()`. `MasterBackup` gained `noteFolders`; `VaultMerge.mergeNotes` couples
   folders and notes the way `mergeLedger` couples accounts and rows.
+- ✅ **Sub-folders, and titles that repeat** — a folder's name is its full path
+  (`Work › Clients`), and a note's title only has to be its own within its folder. All of
+  the rules are in `core/format/FolderTree.kt`, identical in all four apps; the reasons are
+  in the SentinelX phone repo's CLAUDE.md §4c.
 - ✅ Import and export `.sxv`, CSV export for the ledger
 - ✅ Version history (undo), favourites
 - ✅ **Browser bridge** (`core/bridge/`, `ui/BridgeController.kt`,
@@ -318,7 +323,7 @@ leave `upgradeUuid` alone), commit, then push a `v*` tag — the tag is what tri
 
     git tag v1.0.5 && git push origin v1.0.5
 
-`workflow_dispatch` runs a test build (artifacts only, no release). Current release: **v1.10.0** (bills by type, UPI pay).
+`workflow_dispatch` runs a test build (artifacts only, no release). Current release: **v1.11.0** (sub-folders in Notes).
 
 **A push is not a release.** Pushing `main` only moves the code; the CI is triggered by the
 **tag**, and nothing is built or published without one. If a "release" appears to have gone
@@ -438,9 +443,10 @@ Pushing needs the user's GitHub PAT (`repo` scope; add `workflow` scope if the p
   still renders — but keep the palettes identical or the same note offers different
   swatches on each app.
 - **Folder renames cascade or corrupt.** The note→folder join is the folder *name*
-  (case-insensitive via `folderKey`); `AppState.renameFolder` rewrites the record and
-  every member note in one mutation. Any new code path that changes a folder's name
-  another way silently unfiles — and unlocks — its notes. Same on the phone.
+  (case-insensitive via `folderKey`), and a sub-folder's name starts with its parent's.
+  `FolderTree.rename` / `dissolve` work out every record and note that changes, and
+  `AppState.moveFolders` writes them in one mutation. Any new code path that changes a
+  folder's name another way silently unfiles — and unlocks — its notes. Same on the phone.
 - **`setFolderLock(passcode = null)` KEEPS the existing passcode**; only unlocking
   clears it. The lock dialog's "leave blank to keep" flow depends on this.
 - **Folder passcode hashing must stay byte-identical on both apps** — salted
@@ -449,7 +455,9 @@ Pushing needs the user's GitHub PAT (`repo` scope; add `workflow` scope if the p
   means a folder sealed on one device never opens on the other.
 - **Sealed folders must vanish from every listing surface** — rail, search, command
   palette (titles too: `buildIndex(backup, sealedFolders)` in `AppShell`). Adding a
-  new surface that lists notes means honouring `unlockedFolders` there as well.
+  new surface that lists notes means asking `FolderTree.gate(note.folder, closed)` there as
+  well — never `folderKey(note.folder) in closed`, which misses sub-folders: a lock covers
+  everything inside, names of sub-folders included.
 - **`entryDate` is UTC midnight, not local midnight.** A cash book's date is a calendar
   day, not an instant. Use `businessDateOf()`; formatting it in the local zone shows the
   previous day west of Greenwich.

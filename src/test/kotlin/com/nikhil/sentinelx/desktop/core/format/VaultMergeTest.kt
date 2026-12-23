@@ -518,7 +518,7 @@ class VaultMergeTest {
         check("logins", vault.logins.map { "${it.siteName.lowercase()}|${it.username.lowercase()}" })
         check("artifacts", vault.artifacts.map { "${it.label1.lowercase()}|${it.label2.lowercase()}" })
         check("chronicles", vault.chronicles.map { it.title.lowercase() })
-        check("prophecies", vault.prophecies.map { it.title.lowercase() })
+        check("prophecies", vault.prophecies.map { FolderTree.noteKey(it) })
         check("accounts", vault.accounts.map { it.name.lowercase() })
         check("account ids", vault.accounts.map { it.id.toString() })
         check("ledger", vault.ledger.map { "${it.accountId}|${it.title}|${it.amount}|${it.timestamp}" })

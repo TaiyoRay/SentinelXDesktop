@@ -14,6 +14,7 @@ import com.nikhil.sentinelx.desktop.core.format.encodeBillDetails
 import com.nikhil.sentinelx.desktop.core.format.CheckItem
 import com.nikhil.sentinelx.desktop.core.format.ChronicleEntity
 import com.nikhil.sentinelx.desktop.core.format.FolderEntity
+import com.nikhil.sentinelx.desktop.core.format.FolderTree
 import com.nikhil.sentinelx.desktop.core.format.LoginEntity
 import com.nikhil.sentinelx.desktop.core.format.MasterBackup
 import com.nikhil.sentinelx.desktop.core.format.ProphecyEntity
@@ -23,7 +24,6 @@ import com.nikhil.sentinelx.desktop.core.format.VaultMerge
 import com.nikhil.sentinelx.desktop.core.format.VaultSection
 import com.nikhil.sentinelx.desktop.core.format.encodeCheckItems
 import com.nikhil.sentinelx.desktop.core.format.folderKey
-import com.nikhil.sentinelx.desktop.core.format.folderName
 import com.nikhil.sentinelx.desktop.core.format.hashFolderPasscode
 import com.nikhil.sentinelx.desktop.core.format.itemsToText
 import com.nikhil.sentinelx.desktop.core.format.newFolderSalt
@@ -295,13 +295,7 @@ class AppState(private val store: VaultStore = VaultStore(VaultStore.defaultDir(
         val id = if (note.id == 0) nextId(b.prophecies) { it.id } else note.id
         // Snap a hand-typed folder onto an existing spelling — "work" must not fork
         // a second folder beside "Work". Mirrors the phone's saveProphecy.
-        val typed = note.folderName()
-        val snapped = typed?.let { name ->
-            val key = folderKey(name)
-            b.noteFolders.firstOrNull { folderKey(it.name) == key }?.name
-                ?: b.prophecies.firstOrNull { folderKey(it.folder) == key }?.folderName()
-                ?: name
-        }
+        val snapped = FolderTree.snap(note.folder, b.noteFolders, b.prophecies)
         val entry = note.copy(id = id, folder = snapped, timestamp = System.currentTimeMillis())
         b.copy(prophecies = b.prophecies.replacingOrAdding(entry) { it.id == id })
     }
@@ -338,40 +332,38 @@ class AppState(private val store: VaultStore = VaultStore(VaultStore.defaultDir(
     }
 
     /**
-     * Renames the record and every member note in one mutation — a half-applied
-     * rename would silently unfile (and unlock) the notes. An id of 0 materialises
-     * an implicit folder that existed only as strings on its notes.
+     * Renames a folder to the full path [newName] — which is also how it moves into
+     * another folder. Everything inside goes with it. An id of 0 is a folder that existed
+     * only through its notes; renaming it creates the record.
      */
-    fun renameFolder(folder: FolderEntity, newName: String) {
-        val trimmed = newName.trim()
-        if (trimmed.isEmpty()) return
-        val oldKey = folderKey(folder.name) ?: return
+    fun renameFolder(folder: FolderEntity, newName: String) =
+        moveFolders(FolderTree.rename(folder, newName, backup.noteFolders, backup.prophecies))
+
+    /** Removes the folder only: its notes and sub-folders move up one level. */
+    fun deleteFolder(folder: FolderEntity) =
+        moveFolders(FolderTree.dissolve(folder, backup.noteFolders, backup.prophecies))
+
+    /**
+     * Records and notes in one mutation — the join is the name, so a half-applied change
+     * would silently unfile (and unlock) the notes.
+     */
+    private fun moveFolders(change: FolderTree.Change) {
+        // The unlock travels too, or the folder you are inside re-seals under your feet.
+        unlockedFolders = change.carry(unlockedFolders)
         mutate { b ->
-            val id = if (folder.id == 0) nextId(b.noteFolders) { it.id } else folder.id
-            val entry = folder.copy(id = id, name = trimmed, timestamp = folder.timestamp.orNow())
-            b.copy(
-                noteFolders = b.noteFolders.replacingOrAdding(entry) { it.id == id },
-                prophecies = b.prophecies.map {
-                    if (folderKey(it.folder) == oldKey) it.copy(folder = trimmed) else it
-                }
-            )
+            val gone = change.dropped.map { it.id }.toSet()
+            val folders = change.records.fold(b.noteFolders.filterNot { it.id in gone }) { list, folder ->
+                val id = if (folder.id == 0) nextId(list) { it.id } else folder.id
+                val entry = folder.copy(id = id, timestamp = folder.timestamp.orNow())
+                list.replacingOrAdding(entry) { it.id == id }
+            }
+            b.copy(noteFolders = folders, prophecies = b.prophecies.withChanged(change.notes))
         }
-        // The unlock travels with the rename, or the folder you are inside re-seals
-        // under your feet.
-        if (oldKey in unlockedFolders) markFolderUnlocked(trimmed)
     }
 
-    /** Deletes the folder record; its notes go loose, they are not deleted. */
-    fun deleteFolder(folder: FolderEntity) {
-        val key = folderKey(folder.name)
-        mutate { b ->
-            b.copy(
-                noteFolders = b.noteFolders.filterNot { it.id == folder.id },
-                prophecies = b.prophecies.map {
-                    if (folderKey(it.folder) == key) it.copy(folder = null) else it
-                }
-            )
-        }
+    private fun List<ProphecyEntity>.withChanged(notes: List<ProphecyEntity>): List<ProphecyEntity> {
+        val changed = notes.associateBy { it.id }
+        return map { changed[it.id] ?: it }
     }
 
     /**
@@ -408,17 +400,18 @@ class AppState(private val store: VaultStore = VaultStore(VaultStore.defaultDir(
 
     // ── Bulk note actions ─────────────────────────────────────────────────────
 
-    /** [folderName] null unfiles; a name snaps onto an existing folder's spelling. */
+    /**
+     * [folderName] null unfiles; a name snaps onto an existing folder's spelling. A title
+     * already used in the target folder is numbered there.
+     */
     fun moveNotesToFolder(ids: Collection<Int>, folderName: String?) {
         if (ids.isEmpty()) return
         mutate { b ->
-            val target = folderName?.trim()?.takeIf { it.isNotEmpty() }?.let { name ->
-                val key = folderKey(name)
-                b.noteFolders.firstOrNull { folderKey(it.name) == key }?.name ?: name
-            }
-            b.copy(prophecies = b.prophecies.map {
-                if (it.id in ids) it.copy(folder = target) else it
-            })
+            b.copy(
+                prophecies = b.prophecies.withChanged(
+                    FolderTree.moveNotes(ids, folderName, b.noteFolders, b.prophecies)
+                )
+            )
         }
     }
 
