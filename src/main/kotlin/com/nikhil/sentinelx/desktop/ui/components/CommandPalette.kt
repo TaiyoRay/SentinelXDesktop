@@ -28,6 +28,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.nikhil.sentinelx.desktop.core.format.MasterBackup
 import com.nikhil.sentinelx.desktop.core.format.Bills
+import com.nikhil.sentinelx.desktop.core.format.headline
 import com.nikhil.sentinelx.desktop.core.format.businessDateOf
 import com.nikhil.sentinelx.desktop.core.format.isPaid
 import com.nikhil.sentinelx.desktop.core.format.displayGlyph
@@ -115,6 +116,7 @@ fun buildIndex(backup: MasterBackup, sealedFolders: Set<String> = emptySet()): L
                 title = it.provider.ifBlank { Bills.label(it.billType) },
                 subtitle = listOf(
                     Bills.label(it.billType),
+                    it.headline().takeIf { h -> h != Bills.label(it.billType) }.orEmpty(),
                     "₹" + it.amount,
                     "due " + businessDateOf(it.dueDate).format(paletteDate),
                     if (it.isPaid()) "paid" else "unpaid"

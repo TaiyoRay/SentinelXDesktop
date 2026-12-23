@@ -215,6 +215,13 @@ cross-device re-imports duplicate instead of deduplicating.
   `MasterBackup.bills` is additive — archive version did NOT move. `VaultSection.BILLS`
   scopes per-screen transfers; bill photos ride `referencedImages()`. Deliberately NOT
   fed into Ledger/Wealth Vision (the cash-book double-count rule).
+- **Bills by type (Dec 2026).** `BillEntity.details` (nullable flat JSON map) carries each
+  type's own fields. `core/format/BillDetails.kt` is the engine and is identical to the
+  phone's `data/BillDetails.kt` apart from the package line. `ui/components/BillWidgets.kt`
+  has the type hero and pay window. `BillEditor` must save with `(existing ?: BillEntity()).copy(…)`:
+  building a new entity drops `details`. Pay shows a `upi://pay` QR to scan with a phone
+  (ZXing core, offline); this app never moves money, and AutoPay is set up in the UPI app and
+  only remembered here. `BillSnapshots` renders the pane and always checks the QR reads back.
 - **OTP-only logins**: `LoginEntity.isOtpOnly` (additive wire field; Room v11 column
   with `@ColumnInfo(defaultValue = "0")` — that annotation is load-bearing, Room
   validates migrated columns' defaults). Password stored empty; `PasswordAudit` skips
@@ -311,7 +318,7 @@ leave `upgradeUuid` alone), commit, then push a `v*` tag — the tag is what tri
 
     git tag v1.0.5 && git push origin v1.0.5
 
-`workflow_dispatch` runs a test build (artifacts only, no release). Current release: **v1.9.0** (Obsidian Court redesign).
+`workflow_dispatch` runs a test build (artifacts only, no release). Current release: **v1.10.0** (bills by type, UPI pay).
 
 **A push is not a release.** Pushing `main` only moves the code; the CI is triggered by the
 **tag**, and nothing is built or published without one. If a "release" appears to have gone

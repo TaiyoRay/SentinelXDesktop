@@ -299,7 +299,13 @@ data class BillEntity(
     /** Comma-separated image filenames — same convention as [TransactionEntity.billImageUris]. */
     val billImageUris: String? = null,
     val notes: String? = null,
-    val timestamp: Long = 0L
+    val timestamp: Long = 0L,
+    /**
+     * What this type of bill knows about itself (units, plan, whose number…), how often
+     * it comes, and how it is paid: a flat JSON map, see [BillKeys]. Null on every bill
+     * saved before it existed, and dropped by older builds.
+     */
+    val details: String? = null
 )
 
 /** The [BillEntity] vocabulary. Persisted strings crossing the `.sxv` boundary — constants, not enums. */

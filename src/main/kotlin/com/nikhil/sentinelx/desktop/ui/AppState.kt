@@ -7,7 +7,10 @@ import androidx.compose.runtime.setValue
 import com.nikhil.sentinelx.desktop.core.format.AccountEntity
 import com.nikhil.sentinelx.desktop.core.format.ArtifactEntity
 import com.nikhil.sentinelx.desktop.core.format.BillEntity
+import com.nikhil.sentinelx.desktop.core.format.BillKeys
 import com.nikhil.sentinelx.desktop.core.format.Bills
+import com.nikhil.sentinelx.desktop.core.format.detailMap
+import com.nikhil.sentinelx.desktop.core.format.encodeBillDetails
 import com.nikhil.sentinelx.desktop.core.format.CheckItem
 import com.nikhil.sentinelx.desktop.core.format.ChronicleEntity
 import com.nikhil.sentinelx.desktop.core.format.FolderEntity
@@ -494,6 +497,20 @@ class AppState(private val store: VaultStore = VaultStore(VaultStore.defaultDir(
     }
 
     fun deleteBill(id: Long) = mutate { b -> b.copy(bills = b.bills.filterNot { it.id == id }) }
+
+    /** Remembers that AutoPay is on in [app] ("" = not said where), or off with null. Sets nothing up. */
+    fun setBillAutopay(id: Long, app: String?) = mutate { b ->
+        b.copy(bills = b.bills.map {
+            if (it.id != id) it
+            else {
+                val d = it.detailMap()
+                it.copy(details = encodeBillDetails(
+                    if (app != null) d + mapOf(BillKeys.AUTOPAY to BillKeys.ON, BillKeys.AUTOPAY_APP to app)
+                    else d - setOf(BillKeys.AUTOPAY, BillKeys.AUTOPAY_APP, BillKeys.AUTOPAY_LIMIT)
+                ))
+            }
+        })
+    }
 
     /** Flip paid/unpaid in place — the row's one-tap action. */
     fun setBillPaid(id: Long, paid: Boolean) = mutate { b ->

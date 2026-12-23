@@ -30,6 +30,7 @@ import com.nikhil.sentinelx.desktop.ui.components.LocalPanelScope
 import com.nikhil.sentinelx.desktop.ui.components.PanelScope
 import com.nikhil.sentinelx.desktop.ui.panes.AccountEditor
 import com.nikhil.sentinelx.desktop.ui.panes.ArtifactEditor
+import com.nikhil.sentinelx.desktop.core.format.connection
 import com.nikhil.sentinelx.desktop.ui.panes.BillEditor
 import com.nikhil.sentinelx.desktop.ui.panes.ChronicleEditor
 import com.nikhil.sentinelx.desktop.ui.panes.LoginEditor
@@ -92,9 +93,19 @@ sealed interface PanelRequest {
         override val identity get() = existing?.let { "tx:${it.id}" }
     }
 
-    /** Add / edit a bill. Null = new. */
-    data class Bill(val existing: com.nikhil.sentinelx.desktop.core.format.BillEntity?) : PanelRequest {
-        override val identity get() = existing?.let { "bill:${it.id}" } ?: "bill:new"
+    /**
+     * Add / edit a bill. Null = new; an [existing] with id 0 is a draft of the next bill on
+     * a connection, filled in but not saved. [type] is what a blank one starts as.
+     */
+    data class Bill(
+        val existing: com.nikhil.sentinelx.desktop.core.format.BillEntity?,
+        val type: String? = null
+    ) : PanelRequest {
+        override val identity get() = when {
+            existing == null -> "bill:new"
+            existing.id == 0L -> "bill:next:" + existing.connection()
+            else -> "bill:${existing.id}"
+        }
     }
 }
 
@@ -278,7 +289,7 @@ private fun PanelContent(state: AppState, panel: Panel, onClose: () -> Unit) {
             TransactionEditor(state, request.existing, request.defaultAccountId, onClose)
 
         is PanelRequest.Bill ->
-            BillEditor(state, request.existing, onClose)
+            BillEditor(state, request.existing, onClose, request.type)
     }
 }
 

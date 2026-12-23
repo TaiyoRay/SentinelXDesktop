@@ -11,35 +11,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nikhil.sentinelx.desktop.core.format.BillEntity
-import com.nikhil.sentinelx.desktop.core.format.Bills
-import com.nikhil.sentinelx.desktop.core.format.billFilenames
-import com.nikhil.sentinelx.desktop.core.format.businessDateOf
-import com.nikhil.sentinelx.desktop.core.format.isOverdue
-import com.nikhil.sentinelx.desktop.core.format.isPaid
-import com.nikhil.sentinelx.desktop.core.format.toBusinessDate
-import com.nikhil.sentinelx.desktop.core.format.todayBusinessDate
+import com.nikhil.sentinelx.desktop.core.format.*
 import com.nikhil.sentinelx.desktop.ui.AppState
 import com.nikhil.sentinelx.desktop.ui.PanelRequest
 import com.nikhil.sentinelx.desktop.ui.Section
@@ -50,483 +41,434 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+private val dueFormat = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+private val typedDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
 /**
- * Household bills — electricity, Wi-Fi, phone and the rest — grouped by the
- * month they fall due, with paid/unpaid tracked per bill and the photographed
- * bill attached. The one-tap action is the checkmark: marking a bill paid
- * stamps today as the payment date.
+ * Household bills. "All" is the month at a glance; picking a type opens that type's own
+ * view, with its own figures. Below it: what to pay, soonest first; what is on its way;
+ * then what is paid, by month.
  *
- * Deliberately not fed into the Ledger or Wealth Vision, the cash-book rule:
- * many bills are paid from tracked accounts and would double-count.
+ * Deliberately not fed into the Ledger or Wealth Vision, the cash-book rule: bills paid
+ * from tracked accounts would be counted twice.
  */
 @Composable
 fun BillsPane(state: AppState) {
     val all = state.backup.bills
     var typeFilter by remember { mutableStateOf<String?>(null) }
-    var statusFilter by remember { mutableStateOf<String?>(null) }  // null · UNPAID · PAID
     var query by remember { mutableStateOf("") }
+    var payingId by remember { mutableStateOf<Long?>(null) }
 
     val today = todayBusinessDate()
-    val filtered = remember(all, typeFilter, statusFilter, query) {
+    // Types the app has never heard of are shown and filtered as Other.
+    fun BillEntity.kind() = BillProfiles.of(billType).type
+    val counts = remember(all) { all.groupingBy { it.kind() }.eachCount() }
+    val ofType = remember(all, typeFilter) { if (typeFilter == null) all else all.filter { it.kind() == typeFilter } }
+    val filtered = remember(ofType, query) {
         val q = query.trim()
-        all.asSequence()
-            .filter { typeFilter == null || it.billType.equals(typeFilter, true) }
-            .filter { statusFilter == null || it.status == statusFilter }
-            .filter {
-                q.isEmpty() || listOf(it.provider, Bills.label(it.billType), it.refNo.orEmpty(), it.notes.orEmpty())
-                    .any { field -> field.contains(q, true) }
-            }
-            .sortedWith(compareByDescending<BillEntity> { businessDateOf(it.dueDate).let { d -> YearMonth.from(d) } }
-                .thenBy { it.isPaid() }             // unpaid first within the month
-                .thenByDescending { it.dueDate })
-            .toList()
+        if (q.isEmpty()) ofType else ofType.filter {
+            // Details too: "Mum", "Fiber 100" and a meter number are what people remember.
+            (listOf(it.provider, Bills.label(it.billType), it.refNo.orEmpty(), it.notes.orEmpty()) + it.detailMap().values)
+                .any { field -> field.contains(q, true) }
+        }
     }
-    val byMonth = remember(filtered) {
-        filtered.groupBy { YearMonth.from(businessDateOf(it.dueDate)) }
+    val toPay = remember(filtered) { filtered.filterNot { it.isPaid() }.sortedBy { it.dueDate } }
+    val paidByMonth = remember(filtered) {
+        filtered.filter { it.isPaid() }.sortedByDescending { it.dueDate }.groupBy { YearMonth.from(businessDateOf(it.dueDate)) }
     }
-
-    val unpaid = all.filterNot { it.isPaid() }
-    val overdueCount = unpaid.count { it.isOverdue(today) }
-    val thisMonth = YearMonth.from(businessDateOf(today))
-    val paidThisMonth = all.filter {
-        it.isPaid() && it.paidDate?.let { d -> YearMonth.from(businessDateOf(d)) == thisMonth } == true
-    }.sumOf { it.amount }
+    val upcoming = remember(ofType, today, query) { if (query.isBlank()) upcomingBills(ofType, today) else emptyList() }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             PaneHeader(
                 "Bills",
                 if (all.isEmpty()) "DUES, REMEMBERED"
-                else "${all.size} BILLS · ${unpaid.size} UNPAID"
+                else "${all.size} BILLS · ${all.count { !it.isPaid() }} UNPAID"
             ) { TransferActions(state, Section.BILLS) }
 
-            if (all.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    EmptyState(
-                        "ᛚ", "NO BILLS YET",
-                        "Add the electricity, Wi-Fi and phone bills once — then just mark them paid each month"
-                    )
+            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp)) {
+                // Types you have bills for come first.
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BillChip("All", typeFilter == null, GoldTarnished) { typeFilter = null }
+                    Bills.TYPES.sortedBy { if (counts[it] != null) 0 else 1 }.forEach { type ->
+                        BillChip(Bills.label(type), typeFilter == type, billAccent(type), billIcon(type)) {
+                            typeFilter = if (typeFilter == type) null else type
+                        }
+                    }
                 }
-            } else {
-                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp)) {
-                    // ── Summary tiles ────────────────────────────────────────
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        BillTile("UNPAID", formatMoney(unpaid.sumOf { it.amount }), "${unpaid.size} bills", AmberWarn, "ᛒ", 0f, Modifier.weight(1f))
-                        BillTile(
-                            "OVERDUE",
-                            "$overdueCount",
-                            if (overdueCount == 0) "nothing late" else "past their due date",
-                            if (overdueCount == 0) IncomeGreen else ExpenseRed,
-                            "ᚦ", 0.33f,
-                            Modifier.weight(1f)
+                Spacer(Modifier.height(12.dp))
+
+                if (ofType.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        EmptyState(
+                            "ᛚ", typeFilter?.let { "NO ${Bills.label(it).uppercase()} BILLS YET" } ?: "NO BILLS YET",
+                            "Add a bill once and mark it paid. The next one then shows up here, already filled in."
                         )
-                        BillTile("PAID THIS MONTH", formatMoney(paidThisMonth), thisMonth.format(monthTitle), IncomeGreen, "ᛟ", 0.66f, Modifier.weight(1f))
                     }
-                    Spacer(Modifier.height(14.dp))
-
-                    // ── Filters ──────────────────────────────────────────────
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                            BillChip("ALL", typeFilter == null, GoldTarnished) { typeFilter = null }
-                            Bills.TYPES.forEach { type ->
-                                Spacer(Modifier.width(6.dp))
-                                BillChip(Bills.label(type).uppercase(), typeFilter == type, billAccent(type)) {
-                                    typeFilter = if (typeFilter == type) null else type
-                                }
-                            }
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        BillChip("UNPAID", statusFilter == Bills.UNPAID, AmberWarn) {
-                            statusFilter = if (statusFilter == Bills.UNPAID) null else Bills.UNPAID
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        BillChip("PAID", statusFilter == Bills.PAID, IncomeGreen) {
-                            statusFilter = if (statusFilter == Bills.PAID) null else Bills.PAID
+                } else LazyColumn(Modifier.weight(1f)) {
+                    item(key = "glance") {
+                        val type = typeFilter
+                        if (type == null) BillOverview(all, today) else BillTypeHero(type, ofType, today)
+                    }
+                    item(key = "search") {
+                        Spacer(Modifier.height(14.dp))
+                        SearchField(query, { query = it }, "Search company, number, person or plan")
+                    }
+                    if (toPay.isNotEmpty()) {
+                        item(key = "to-pay") { SectionTitle("TO PAY", toPay.sumOf { it.amount }) }
+                        items(toPay, key = { it.id }) { bill ->
+                            BillRow(
+                                bill, remember(all, bill) { bill.changeFrom(bill.previousIn(all)) }, today,
+                                onTogglePaid = { state.setBillPaid(bill.id, true) },
+                                onPay = { payingId = bill.id },
+                                onClick = { state.panels.open(PanelRequest.Bill(bill)) }
+                            )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    SearchField(query, { query = it }, "Search provider, number or note")
-                    Spacer(Modifier.height(8.dp))
-
-                    // ── The list ─────────────────────────────────────────────
-                    if (filtered.isEmpty()) {
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            EmptyState("ᛚ", "NO MATCHES", "Try a different filter")
-                        }
-                    } else {
-                        LazyColumn(Modifier.weight(1f)) {
-                            byMonth.forEach { (month, bills) ->
-                                item(key = "month-$month") {
-                                    // Engraved month: inscription-gold Cinzel, a rule that
-                                    // fades toward the month's total.
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            month.format(monthTitle).uppercase(),
-                                            style = TextStyle(brush = GoldInscription),
-                                            fontSize = 12.sp, fontFamily = CinzelFamily,
-                                            fontWeight = FontWeight.Bold, letterSpacing = 3.sp
-                                        )
-                                        Spacer(Modifier.width(14.dp))
-                                        Box(
-                                            Modifier.weight(1f).height(1.dp).background(
-                                                Brush.horizontalGradient(
-                                                    listOf(GoldTarnished.copy(0.35f), GoldDark.copy(0.10f), Color.Transparent)
-                                                )
-                                            )
-                                        )
-                                        Spacer(Modifier.width(14.dp))
-                                        Text(
-                                            formatMoney(bills.sumOf { it.amount }),
-                                            color = TextSubtle, fontSize = 11.sp,
-                                            fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                                items(bills, key = { it.id }) { bill ->
-                                    BillRow(
-                                        bill = bill,
-                                        today = today,
-                                        onTogglePaid = { state.setBillPaid(bill.id, !bill.isPaid()) },
-                                        onClick = { state.panels.open(PanelRequest.Bill(bill)) }
-                                    )
-                                }
-                            }
-                            item { Spacer(Modifier.height(80.dp)) }
+                    if (upcoming.isNotEmpty()) {
+                        item(key = "upcoming") { SectionTitle("COMING UP", upcoming.sumOf { it.usual }) }
+                        items(upcoming, key = { "up-" + it.draft.connection() }) { u ->
+                            UpcomingBillCard(u, today, Modifier.padding(vertical = 3.dp)) { state.panels.open(PanelRequest.Bill(u.draft)) }
                         }
                     }
+                    paidByMonth.forEach { (month, bills) ->
+                        item(key = "month-$month") { SectionTitle(month.format(monthTitle).uppercase(), bills.sumOf { it.amount }) }
+                        items(bills, key = { it.id }) { bill ->
+                            BillRow(
+                                bill, null, today,
+                                onTogglePaid = { state.setBillPaid(bill.id, false) },
+                                onPay = {},
+                                onClick = { state.panels.open(PanelRequest.Bill(bill)) }
+                            )
+                        }
+                    }
+                    if (filtered.isEmpty()) item(key = "none") {
+                        Text("Nothing matches \"${query.trim()}\".", color = TextSubtle, fontSize = 14.sp, modifier = Modifier.padding(vertical = 28.dp, horizontal = 4.dp))
+                    }
+                    item(key = "foot") { Spacer(Modifier.height(80.dp)) }
                 }
             }
         }
 
         Box(Modifier.align(Alignment.BottomEnd).padding(28.dp)) {
-            AddButton(onClick = { state.panels.open(PanelRequest.Bill(null)) })
+            AddButton(onClick = { state.panels.open(PanelRequest.Bill(null, typeFilter)) })
         }
+    }
+
+    // Looked up live, so turning AutoPay on repaints the window; gone if the bill is.
+    all.firstOrNull { it.id == payingId }?.let { bill ->
+        BillPayDialog(
+            bill, today,
+            onMarkPaid = { state.setBillPaid(bill.id, true); payingId = null },
+            onAutopay = { state.setBillAutopay(bill.id, it) },
+            onEdit = { payingId = null; state.panels.open(PanelRequest.Bill(bill)) },
+            onDismiss = { payingId = null }
+        )
     }
 }
 
-private val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
-private val dueFormat = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
-
-internal fun billAccent(type: String): Color = when (type.uppercase()) {
-    Bills.TYPE_ELECTRICITY -> AmberWarn
-    Bills.TYPE_WIFI -> CyanGlow
-    Bills.TYPE_PHONE -> IncomeGreen
-    Bills.TYPE_GAS -> ExpenseRed
-    Bills.TYPE_WATER -> CyanSoft
-    Bills.TYPE_RENT -> GoldTarnished
-    Bills.TYPE_TV -> PurpleMystic
-    else -> GoldBright
+/** Everything at once: what is owed, what is late, what is done, and where the month goes. */
+@Composable
+private fun BillOverview(all: List<BillEntity>, today: Long) {
+    val unpaid = all.filterNot { it.isPaid() }
+    val overdue = unpaid.count { it.isOverdue(today) }
+    val month = YearMonth.from(businessDateOf(today))
+    val paid = all.filter { b -> b.isPaid() && b.paidDate?.let { YearMonth.from(businessDateOf(it)) == month } == true }.sumOf { it.amount }
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            BillTile("TO PAY", formatMoney(unpaid.sumOf { it.amount }), "${unpaid.size} bill${if (unpaid.size == 1) "" else "s"}", AmberWarn, "ᛒ", 0f, Modifier.weight(1f))
+            BillTile(
+                "OVERDUE", "$overdue", if (overdue == 0) "nothing late" else "past their due date",
+                if (overdue == 0) IncomeGreen else ExpenseRed, "ᚦ", 0.33f, Modifier.weight(1f)
+            )
+            BillTile("PAID THIS MONTH", formatMoney(paid), month.format(monthTitle), IncomeGreen, "ᛟ", 0.66f, Modifier.weight(1f))
+        }
+        BillSplitBar(all.filter { YearMonth.from(businessDateOf(it.dueDate)) == month }, Modifier.padding(top = 14.dp))
+    }
 }
-
-internal fun billIcon(type: String): ImageVector = when (type.uppercase()) {
-    Bills.TYPE_ELECTRICITY -> Icons.Default.Bolt
-    Bills.TYPE_WIFI -> Icons.Default.Wifi
-    Bills.TYPE_PHONE -> Icons.Default.Phone
-    Bills.TYPE_GAS -> Icons.Default.LocalFireDepartment
-    Bills.TYPE_WATER -> Icons.Default.WaterDrop
-    Bills.TYPE_RENT -> Icons.Default.Home
-    Bills.TYPE_TV -> Icons.Default.Tv
-    else -> Icons.Default.ReceiptLong
-}
-
-/** Black glass — rows and chips sit on it; the tiles carry the molten edge. */
-private val BillGlass = Brush.linearGradient(listOf(ObsidianGlassTop, ObsidianGlassBottom))
 
 /** Summary value tile: black glass, a molten edge, the figure in Cinzel. */
 @Composable
 private fun BillTile(
-    label: String,
-    value: String,
-    sub: String,
-    accent: Color,
-    rune: String,
-    edgeOffset: Float,
-    modifier: Modifier = Modifier
+    label: String, value: String, sub: String, accent: Color, rune: String, edgeOffset: Float, modifier: Modifier = Modifier
 ) {
     ObsidianTile(label, modifier, rune = rune, edgeOffset = edgeOffset) {
-        Text(
-            value, color = accent, fontSize = 24.sp,
-            fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, maxLines = 1
-        )
+        Text(value, color = accent, fontSize = 24.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text(sub, color = TextSubtle, fontSize = 12.sp, maxLines = 1)
     }
 }
 
+/** Engraved title, a rule that fades toward the section's total. */
 @Composable
-private fun BillChip(label: String, active: Boolean, tint: Color, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(9.dp)
-    Box(
-        Modifier
-            .clip(shape)
-            .background(
-                if (active) Brush.linearGradient(listOf(tint.copy(0.20f), tint.copy(0.07f)))
-                else BillGlass
-            )
-            .border(1.dp, if (active) tint.copy(0.55f) else GoldTarnished.copy(0.12f), shape)
-            .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 7.dp)
-    ) {
-        Text(
-            label, color = if (active) tint else TextSubtle,
-            fontSize = 10.sp, fontFamily = CinzelFamily,
-            fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp
-        )
+private fun SectionTitle(title: String, total: Double) {
+    Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = TextStyle(brush = GoldInscription), fontSize = 12.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+        Spacer(Modifier.width(14.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(Brush.horizontalGradient(listOf(GoldTarnished.copy(0.35f), GoldDark.copy(0.10f), Color.Transparent))))
+        Spacer(Modifier.width(14.dp))
+        Text(formatMoney(total), color = TextSubtle, fontSize = 11.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun BillRow(bill: BillEntity, today: Long, onTogglePaid: () -> Unit, onClick: () -> Unit) {
+private fun BillRow(
+    bill: BillEntity, change: String?, today: Long,
+    onTogglePaid: () -> Unit, onPay: () -> Unit, onClick: () -> Unit
+) {
     val accent = billAccent(bill.billType)
-    val overdue = bill.isOverdue(today)
     val paid = bill.isPaid()
+    val autopay = bill.isAutopay()
+    val overdue = bill.isOverdue(today)
+    // Past its date with AutoPay on, it has most likely been paid: ask, don't alarm.
+    val check = overdue && autopay
+    val warning = bill.autopayWarning()
     val shape = RoundedCornerShape(12.dp)
+    val rail = when {
+        check -> AmberWarn
+        overdue -> ExpenseRed
+        paid -> IncomeGreen.copy(0.55f)
+        else -> accent.copy(0.55f)
+    }
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp)
             .clip(shape)
             .background(BillGlass)
             .rowSurface(false)
-            // Static hairline — many rows on screen, so no sweeping edge here. An
-            // overdue bill's hairline turns red so it reads before the chip does.
-            .border(1.dp, if (overdue) ExpenseRed.copy(0.30f) else GoldTarnished.copy(0.12f), shape)
+            .drawBehind { drawRect(rail, size = Size(3.dp.toPx(), size.height)) }
+            .border(1.dp, if (overdue && !check) ExpenseRed.copy(0.30f) else GoldTarnished.copy(0.12f), shape)
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Paid toggle — the daily interaction.
+        // Paid toggle: the everyday click.
         Box(
             Modifier.size(24.dp).clip(CircleShape)
                 .background(if (paid) IncomeGreen else ObsidianInk)
-                .border(
-                    1.dp,
-                    when {
-                        paid -> IncomeGreen
-                        overdue -> ExpenseRed.copy(0.55f)
-                        else -> GoldTarnished.copy(0.35f)
-                    },
-                    CircleShape
-                )
+                .border(1.dp, if (paid) IncomeGreen else if (overdue) rail.copy(0.55f) else GoldTarnished.copy(0.35f), CircleShape)
                 .clickable { onTogglePaid() },
             contentAlignment = Alignment.Center
         ) {
             if (paid) Text("✓", color = BackgroundVoid, fontSize = 13.sp, fontWeight = FontWeight.Black)
         }
         Spacer(Modifier.width(12.dp))
-
-        Box(
-            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))
-                .background(accent.copy(0.12f))
-                .border(1.dp, accent.copy(0.30f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(billIcon(bill.billType), contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
-        }
+        BillTypeBubble(bill.billType, 34.dp, dim = paid)
         Spacer(Modifier.width(12.dp))
 
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    bill.provider.ifBlank { Bills.label(bill.billType) },
-                    color = if (paid) TextSubtle else TextParchment,
-                    fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1
-                )
-                if (bill.billFilenames().isNotEmpty()) {
-                    Spacer(Modifier.width(6.dp))
-                    Text("🖼", fontSize = 10.sp)
-                }
-            }
             Text(
-                listOfNotNull(
-                    Bills.label(bill.billType),
-                    bill.refNo?.takeIf { it.isNotBlank() }
-                ).joinToString(" · "),
-                color = TextSubtle, fontSize = 12.sp, maxLines = 1
+                bill.provider.ifBlank { Bills.label(bill.billType) } + if (bill.billFilenames().isNotEmpty()) "  🖼" else "",
+                color = if (paid) TextSubtle else TextParchment, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
+            Text(bill.headline(), color = TextSubtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (!paid) {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = if (check) AmberWarn else if (overdue) ExpenseRed else TextParchment, fontWeight = FontWeight.SemiBold)) {
+                        append(if (check) "Was due " + businessDateOf(bill.dueDate).format(dueFormat) else dueInWords(bill.dueDate, today).replaceFirstChar { it.uppercase() })
+                    }
+                    when {
+                        check -> append(". Did autopay go through? Tick it if it did.")
+                        warning != null -> withStyle(SpanStyle(color = AmberWarn)) { append(". $warning.") }
+                        change != null -> append(" · " + change.replaceFirstChar { it.lowercase() })
+                    }
+                },
+                color = TextSubtle, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(14.dp))
         }
 
-        Column(horizontalAlignment = Alignment.End) {
+        // Fixed widths here keep the due dates in one column down the list.
+        Column(Modifier.widthIn(min = 110.dp), horizontalAlignment = Alignment.End) {
             Text(
-                formatMoney(bill.amount),
-                color = when {
-                    paid -> TextSubtle
-                    overdue -> ExpenseRed
-                    else -> GoldIce
-                },
-                fontSize = 14.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
+                formatMoney(bill.amount), color = if (paid) TextSubtle else accent,
+                fontSize = 15.sp, fontFamily = CinzelFamily, fontWeight = FontWeight.SemiBold
             )
-            Spacer(Modifier.height(4.dp))
-            // Status as a chip: green paid, red overdue, gold due — readable at a glance.
-            when {
-                paid -> Pill(
-                    "PAID" + (bill.paidDate?.let { " · " + businessDateOf(it).format(dueFormat).uppercase() } ?: ""),
-                    IncomeGreen
-                )
-                overdue -> Pill(
-                    "OVERDUE · WAS DUE ${businessDateOf(bill.dueDate).format(dueFormat).uppercase()}",
-                    ExpenseRed
-                )
-                else -> Pill(
-                    "DUE ${businessDateOf(bill.dueDate).format(dueFormat).uppercase()}",
-                    GoldTarnished
-                )
+            if (paid) Text(
+                "paid" + (bill.paidDate?.let { " " + businessDateOf(it).format(dueFormat) } ?: ""),
+                color = IncomeGreen, fontSize = 12.sp
+            )
+        }
+        if (!paid) {
+            Spacer(Modifier.width(16.dp))
+            val tint = if (autopay) IncomeGreen else accent
+            Row(
+                Modifier.width(104.dp).clip(RoundedCornerShape(9.dp))
+                    .background(tint.copy(0.12f))
+                    .border(1.dp, tint.copy(0.42f), RoundedCornerShape(9.dp))
+                    .clickable { onPay() }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+            ) {
+                if (autopay) {
+                    Icon(Icons.Default.Autorenew, null, tint = tint, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(5.dp))
+                }
+                BillCaps(if (autopay) "AUTOPAY" else "PAY", tint, 10)
             }
         }
     }
 }
 
 /**
- * Add / edit a bill. Provider names already in the vault come back as one-tap
- * chips per type — the same few billers recur every month.
+ * Add or edit a bill. The form is the type's own ([BillProfiles]): an electricity bill asks
+ * for units and a meter, a phone bill whose number it is. A connection the vault has seen
+ * before fills itself in, leaving only what changes from month to month.
  */
 @Composable
-fun BillEditor(state: AppState, existing: BillEntity?, onClose: () -> Unit) {
-    var billType by remember { mutableStateOf(existing?.billType ?: Bills.TYPE_ELECTRICITY) }
+fun BillEditor(state: AppState, existing: BillEntity?, onClose: () -> Unit, startType: String? = null) {
+    val isNew = (existing?.id ?: 0L) == 0L     // a draft of the next bill arrives with id 0
+    fun typed(amount: Double?) = amount?.takeIf { it > 0 }?.let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString() } ?: ""
+
+    var billType by remember { mutableStateOf(existing?.billType ?: startType ?: Bills.TYPE_ELECTRICITY) }
     var provider by remember { mutableStateOf(existing?.provider ?: "") }
     var refNo by remember { mutableStateOf(existing?.refNo ?: "") }
-    var amountText by remember { mutableStateOf(existing?.amount?.takeIf { it > 0 }?.toString() ?: "") }
-    var dueText by remember {
-        mutableStateOf(
-            (existing?.dueDate?.let { businessDateOf(it) } ?: LocalDate.now())
-                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-        )
-    }
+    var amountText by remember { mutableStateOf(typed(existing?.amount)) }
+    var dueText by remember { mutableStateOf((existing?.dueDate?.let { businessDateOf(it) } ?: LocalDate.now()).format(typedDate)) }
     var paid by remember { mutableStateOf(existing?.isPaid() ?: false) }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
     var images by remember { mutableStateOf(existing?.billFilenames() ?: emptyList()) }
+    val details = remember { mutableStateMapOf<String, String>().apply { putAll(existing?.detailMap().orEmpty()) } }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    val parsedDue = remember(dueText) {
-        listOf("d/M/uuuu", "d-M-uuuu", "d.M.uuuu").firstNotNullOfOrNull { pattern ->
-            runCatching { LocalDate.parse(dueText.trim(), DateTimeFormatter.ofPattern(pattern)) }.getOrNull()
-        }
-    }
-    val amount = remember(amountText) { amountText.replace(",", "").trim().toDoubleOrNull()?.takeIf { it > 0 } }
+    val profile = BillProfiles.of(billType)
+    val accent = billAccent(billType)
+    val fields = BillProfiles.fields(billType, details)
+    val repeat = details[BillKeys.REPEAT] ?: profile.defaultRepeat
+    val autopay = details[BillKeys.AUTOPAY] == BillKeys.ON
+    val parsedDue = billDate(dueText.trim().replace('-', '/').replace('.', '/'))
+    val amount = amountText.replace(",", "").trim().toDoubleOrNull()?.takeIf { it > 0 }
+    val badUpi = details[BillKeys.UPI_ID]?.let { parseUpiPayee(it) == null } ?: false
+    fun put(key: String, value: String) { if (value.isBlank()) details.remove(key) else details[key] = value }
 
-    val knownProviders = remember(state.backup.bills, billType) {
-        state.backup.bills
-            .filter { it.billType.equals(billType, true) && it.id != existing?.id }
-            .map { it.provider }.filter { it.isNotBlank() }.distinct().take(5)
+    /** The bill as it stands. Copies [existing], so whatever this form does not show survives. */
+    fun toBill(): BillEntity {
+        // A choice nobody touched is shown on its first option, so that is what gets saved.
+        val assumed = fields.mapNotNull { f -> f.options.firstOrNull()?.let { f.key to it.first } }.toMap()
+        return (existing ?: BillEntity()).copy(
+            billType = billType,
+            provider = provider.trim(),
+            refNo = refNo.trim().ifBlank { null },
+            amount = amount ?: 0.0,
+            dueDate = (parsedDue ?: LocalDate.now()).toBusinessDate(),
+            status = if (paid) Bills.PAID else Bills.UNPAID,
+            paidDate = when {
+                !paid -> null
+                existing?.isPaid() == true -> existing.paidDate  // already paid: keep the date
+                else -> todayBusinessDate()
+            },
+            billImageUris = images.joinToString(",").ifBlank { null },
+            notes = notes.trim().ifBlank { null },
+            details = encodeBillDetails(cleanBillDetails(billType, assumed + details.toMap() + (BillKeys.REPEAT to repeat)))
+        )
     }
+
+    val known = remember(state.backup.bills, billType) { knownConnections(state.backup.bills, billType).take(6) }
 
     EditorDialog(
-        title = if (existing == null) "New Bill" else "Edit Bill",
-        canSave = provider.isNotBlank() && amount != null && parsedDue != null,
-        onSave = {
-            state.upsertBill(
-                BillEntity(
-                    id = existing?.id ?: 0L,
-                    billType = billType,
-                    provider = provider.trim(),
-                    refNo = refNo.trim().ifBlank { null },
-                    amount = amount!!,
-                    dueDate = parsedDue!!.toBusinessDate(),
-                    status = if (paid) Bills.PAID else Bills.UNPAID,
-                    paidDate = when {
-                        !paid -> null
-                        existing?.isPaid() == true -> existing.paidDate  // already paid: keep the date
-                        else -> todayBusinessDate()
-                    },
-                    billImageUris = images.joinToString(",").ifBlank { null },
-                    notes = notes.trim().ifBlank { null },
-                    timestamp = existing?.timestamp ?: 0L
-                )
-            )
-            onClose()
-        },
+        title = if (isNew) "New Bill" else "Edit Bill",
+        canSave = provider.isNotBlank() && amount != null && parsedDue != null && !badUpi,
+        onSave = { state.upsertBill(toBill()); onClose() },
         onCancel = onClose,
-        onDelete = existing?.let { { confirmDelete = true } },
-        width = 600
+        onDelete = if (isNew) null else ({ confirmDelete = true }),
+        width = 620
     ) {
         BillEditorLabel("BILL TYPE")
         Bills.TYPES.chunked(4).forEach { row ->
             Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                row.forEach { type ->
-                    val active = billType == type
-                    val tint = billAccent(type)
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(
-                                if (active) Brush.linearGradient(listOf(tint.copy(0.20f), tint.copy(0.07f)))
-                                else BillGlass
-                            )
-                            .border(1.dp, if (active) tint.copy(0.6f) else GoldTarnished.copy(0.12f), RoundedCornerShape(9.dp))
-                            .clickable { billType = type }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(billIcon(type), contentDescription = null, tint = if (active) tint else TextMuted,
-                            modifier = Modifier.size(12.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            Bills.label(type).uppercase(),
-                            color = if (active) tint else TextSubtle,
-                            fontSize = 10.sp, fontFamily = CinzelFamily,
-                            fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp
-                        )
+                row.forEach { type -> BillChip(Bills.label(type), billType == type, billAccent(type), billIcon(type)) { billType = type } }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        if (isNew && provider.isBlank() && known.isNotEmpty()) {
+            BillEditorLabel("FILL FROM LAST TIME")
+            ChipLine {
+                known.forEach { last ->
+                    BillChip(listOfNotNull(last.provider, last.connectionTag()).joinToString(" · "), false, accent) {
+                        val next = last.draftNext()
+                        provider = next.provider
+                        refNo = next.refNo ?: ""
+                        if (amountText.isBlank()) amountText = typed(next.amount)
+                        dueText = businessDateOf(next.dueDate).format(typedDate)
+                        details.clear()
+                        details.putAll(next.detailMap())
                     }
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
 
-        EditorField(provider, { provider = it }, "Provider",
-            placeholder = "MSEB, Airtel, the landlord…")
-        if (knownProviders.isNotEmpty() && provider.isBlank()) {
-            Row(Modifier.padding(start = 2.dp, bottom = 10.dp).offset(y = (-6).dp)) {
-                knownProviders.forEach { name ->
-                    Box(
-                        Modifier.padding(end = 6.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(BillGlass)
-                            .border(1.dp, GoldTarnished.copy(0.28f), RoundedCornerShape(8.dp))
-                            .clickable { provider = name }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) { Text(name, color = GoldBright, fontSize = 12.sp, maxLines = 1) }
+        // Side by side, so the type's own fields are in view without scrolling.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f)) { EditorField(provider, { provider = it }, profile.providerLabel, placeholder = profile.providerHint) }
+            Box(Modifier.weight(1f)) { EditorField(refNo, { refNo = it }, profile.refLabel, placeholder = profile.refHint) }
+        }
+        if (provider.isBlank() && known.isEmpty() && profile.companies.isNotEmpty()) {
+            ChipLine { profile.companies.forEach { name -> BillChip(name, false, accent) { provider = name } } }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f)) { EditorField(amountText, { amountText = it }, "Amount (₹)", placeholder = "0") }
+            Box(Modifier.weight(1f)) { EditorField(dueText, { dueText = it }, "Due date", placeholder = "dd/MM/yyyy") }
+        }
+        if (dueText.isNotBlank() && parsedDue == null) FieldNote("Due date must be dd/MM/yyyy.", ExpenseRed)
+
+        BillEditorLabel("${Bills.label(billType).uppercase()} DETAILS")
+        var i = 0
+        while (i < fields.size) {
+            val pair = if (fields[i].half && fields.getOrNull(i + 1)?.half == true) fields.subList(i, i + 2) else fields.subList(i, i + 1)
+            i += pair.size
+            key(pair.joinToString { it.key }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { f ->
+                        val value = details[f.key] ?: ""
+                        Box(Modifier.weight(1f)) {
+                            if (f.kind == BillFieldKind.CHOICE) ChipLine {
+                                f.options.forEachIndexed { n, (code, label) ->
+                                    BillChip(label, value == code || (value.isEmpty() && n == 0), accent) { put(f.key, code) }
+                                }
+                            } else EditorField(value, { put(f.key, it) }, f.label, placeholder = f.hint)
+                        }
+                    }
                 }
             }
         }
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.weight(1f)) {
-                EditorField(amountText, { amountText = it }, "Amount", placeholder = "0.00")
-            }
-            Box(Modifier.weight(1f)) {
-                EditorField(dueText, { dueText = it }, "Due date", placeholder = "dd/MM/yyyy")
-            }
-        }
-        if (dueText.isNotBlank() && parsedDue == null) {
-            Text("Due date must be dd/MM/yyyy.", color = ExpenseRed, fontSize = 12.sp,
-                modifier = Modifier.padding(bottom = 8.dp))
-        }
+        // What the numbers mean, as they are typed.
+        val soFar = toBill()
+        listOfNotNull(soFar.rateInWords().takeIf { soFar.amount > 0 }, soFar.changeFrom(soFar.previousIn(state.backup.bills)))
+            .takeIf { it.isNotEmpty() }?.let { FieldNote(it.joinToString(" · "), accent) }
 
-        EditorField(refNo, { refNo = it }, "Consumer / account no.", placeholder = "Optional — printed on the bill")
+        BillEditorLabel("COMES EVERY")
+        // The one already chosen leads, or it could sit out of sight at the end.
+        val repeats = remember(billType) { BillRepeat.OPTIONS.sortedBy { if (it.first == repeat) 0 else 1 } }
+        ChipLine { repeats.forEach { (code, label) -> BillChip(label, repeat == code, accent) { put(BillKeys.REPEAT, code) } } }
 
-        // Paid toggle
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(9.dp))
-                .clickable { paid = !paid }
-                .padding(horizontal = 4.dp, vertical = 4.dp)
-                .padding(bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier.size(18.dp).clip(RoundedCornerShape(5.dp))
-                    .background(if (paid) IncomeGreen else ObsidianInk)
-                    .border(1.dp, if (paid) IncomeGreen else GoldTarnished.copy(0.35f), RoundedCornerShape(5.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (paid) Text("✓", color = BackgroundVoid, fontSize = 11.sp, fontWeight = FontWeight.Black)
+        EditorField(
+            details[BillKeys.UPI_ID] ?: "",
+            { typedId ->
+                // A pasted upi:// link, off a QR code, gives its ID and name.
+                val payee = if (typedId.contains("upi://", true)) parseUpiPayee(typedId) else null
+                put(BillKeys.UPI_ID, payee?.id ?: typedId)
+                if (provider.isBlank()) payee?.name?.let { provider = it }
+            },
+            "UPI ID", placeholder = if (billType == Bills.TYPE_RENT) "Landlord's, like name@okaxis" else "Optional, like name@okaxis"
+        )
+        if (badUpi) FieldNote("That isn't a full UPI ID yet.", AmberWarn)
+
+        CheckLine(autopay, if (autopay) "AutoPay is on" else "Not on AutoPay") { put(BillKeys.AUTOPAY, if (autopay) "" else BillKeys.ON) }
+        if (autopay) {
+            ChipLine {
+                AUTOPAY_APPS.forEach { app ->
+                    val chosen = details[BillKeys.AUTOPAY_APP] == app
+                    BillChip(app, chosen, IncomeGreen) { put(BillKeys.AUTOPAY_APP, if (chosen) "" else app) }
+                }
             }
-            Spacer(Modifier.width(9.dp))
-            Text(
-                if (paid) "Paid" else "Not paid yet",
-                color = if (paid) IncomeGreen else TextSubtle, fontSize = 13.sp
-            )
+            EditorField(details[BillKeys.AUTOPAY_LIMIT] ?: "", { put(BillKeys.AUTOPAY_LIMIT, it) }, "Most it may take (₹)", placeholder = "Warns you when a bill is bigger")
         }
+        CheckLine(paid, if (paid) "Paid" else "Not paid yet") { paid = !paid }
 
         EditorField(notes, { notes = it }, "Notes", singleLine = false, minLines = 2, placeholder = "Optional")
 
@@ -553,6 +495,37 @@ fun BillEditor(state: AppState, existing: BillEntity?, onClose: () -> Unit) {
             onConfirm = { state.deleteBill(existing.id); confirmDelete = false; onClose() },
             onDismiss = { confirmDelete = false }
         )
+    }
+}
+
+/** A row of chips that scrolls sideways when they don't fit. */
+@Composable
+private fun ChipLine(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), content = content
+    )
+}
+
+@Composable
+private fun FieldNote(text: String, color: Color) {
+    Text(text, color = color, fontSize = 13.sp, modifier = Modifier.padding(start = 2.dp, bottom = 12.dp))
+}
+
+@Composable
+private fun CheckLine(on: Boolean, label: String, onToggle: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(9.dp)).clickable { onToggle() }.padding(horizontal = 4.dp, vertical = 6.dp).padding(bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(18.dp).clip(RoundedCornerShape(5.dp))
+                .background(if (on) IncomeGreen else ObsidianInk)
+                .border(1.dp, if (on) IncomeGreen else GoldTarnished.copy(0.35f), RoundedCornerShape(5.dp)),
+            contentAlignment = Alignment.Center
+        ) { if (on) Text("✓", color = BackgroundVoid, fontSize = 11.sp, fontWeight = FontWeight.Black) }
+        Spacer(Modifier.width(9.dp))
+        Text(label, color = if (on) IncomeGreen else TextSubtle, fontSize = 13.sp)
     }
 }
 

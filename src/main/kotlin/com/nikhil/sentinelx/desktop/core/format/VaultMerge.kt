@@ -262,7 +262,7 @@ object VaultMerge {
                 fingerprint = {
                     join(
                         it.billType, it.provider, it.refNo, it.amount, it.dueDate,
-                        it.status, it.paidDate, it.billImageUris, it.notes
+                        it.status, it.paidDate, it.billImageUris, it.notes, it.details
                     )
                 },
                 // `bills` carries no unique index — two identical bills are legitimate
